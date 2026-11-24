@@ -1,0 +1,82 @@
+# This app's stack
+
+Pattern: `submodule-workspace` with one member as the whole app (`spa-api` plus a Dagster worker, in
+`jira-sdlc-web`). The root `./stack` checks the host and hands every verb to `jira-sdlc-web/stack`.
+Written by jst-stack on 2026-11-24 from `.jst/STACK.md` at `a48e169`. The human's answers: an
+instance's database is a copy of main's, each instance gets its own venv, the plugin's docs site
+isn't run, and the trial was run.
+
+| File | What it holds |
+|---|---|
+| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack` |
+| `resources.conf` | a copy of `jira-sdlc-web/stack.d/resources.conf`, for callers at the root. **Change both together** |
+| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart`, `logs`) |
+| `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, PID files, waits) |
+| `../jira-sdlc-web/stack.d/compose.instance.yml` | an instance's Postgres |
+| `../jira-sdlc-web/ops/docker-compose.yml` | the main checkout's Postgres |
+| `../.jst/bootstrap.sh`, `../.jst/teardown.sh` | the executor's hooks: `./stack start --instance N`, and `stop` + `teardown` |
+
+There is no root `lib.sh`. The wrapper is small, and the member's helpers stay where its stack
+needs them when the member is cloned by itself.
+
+## Services
+
+| Service | Runs | Main checkout | Instance N | Ready when |
+|---|---|---|---|---|
+| postgres | `postgres:17` in Docker | `jsw-postgres`, 127.0.0.1:53190 | `jsw-i<N>-postgres`, 10.231.N.20:5432 on `jsw-net-i<N>`, no host port | compose healthcheck `pg_isready` |
+| api | `venv/bin/python manage.py runserver <bind>:8590` | 127.0.0.1:8590 | 10.231.N.1:8590 | `GET /status/health/` → 200 |
+| dagster | `venv/bin/dagster dev -m pipeline.definitions -h <bind> -p 8690` | 127.0.0.1:8690 | 10.231.N.1:8690 | `GET /server_info` answers |
+| frontend | `yarn dev` (Vite, `JSW_BIND_HOST`, `JSW_API_ORIGIN`) | 127.0.0.1:8790 | 10.231.N.1:8790 | `GET /` → 200 |
+
+## What an instance shares and what it gets
+
+| Asset | Shared or isolated | Why | How |
+|---|---|---|---|
+| ports | isolated | two processes can't bind one address and port | an address per instance (10.231.N.1), the same port numbers. No host port block is used (`PORT_BASE` is reserved) |
+| `jsw` database | isolated, a copy | the human's choice: real data at once. A branch's migration must not reach main | first start only: `pg_dump` of main's `jsw` restored in one transaction, then `queued`/`running` `StatusCheck` and `SetupAction` rows marked `failed`, then `migrate`. Kept until `teardown` |
+| `jsw_dagster` database | isolated, empty | main's run history and queued runs must not run again | created in the instance's Postgres |
+| venv | isolated | the human's choice: a requirements change stays in its branch | `uv venv --python 3.14` + `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt` into the checkout's `jira-sdlc-web/venv`. A stamp holds the requirements' hash, so a changed file reinstalls |
+| `frontend/node_modules` | isolated, copied | per checkout | `cp -a` from the main checkout when missing. A lockfile change needs `yarn install` in the worktree |
+| transcript copies (`data/conversations`) | hard links | the copied rows' `copy_path`s point there. The syncs replace a file by unlink + link, never writing through one | `cp -al` from main's `data/conversations` into a temporary name, then `mv`. `data/backups` isn't copied |
+| env file, PID files, logs, Dagster home | isolated | per-instance secrets and state | `$H` = `CF_INSTANCE_HOME` / `JSW_INSTANCE_HOME`, else `~/.local/state/jsw/i<N>` |
+| plugin scripts (`JSW_PLUGIN_ROOT`) | the checkout's own | an issue that changes a script and its parser is tested together | the settings' default: the sibling `jira-sdlc-plugin` member |
+| registered projects (checkouts, Jira, GitHub), `~/.claude/projects`, the Muse store | shared | there is one of each | read by the syncs. Written only by a Setup action a tester confirms |
+
+## Seed data
+
+A copy of the main database (real data, confirmed by the human in `.jst/STACK.md`), with queued and
+running jobs marked failed. `jsw_dagster` starts empty.
+
+## Ignored files the app needs
+
+| Path (in the main checkout) | Secret? | How the instance gets it | Per-instance keys rewritten |
+|---|---|---|---|
+| `jira-sdlc-web/backend/.env.local` | yes | not copied: the instance writes its own `$H/env` (`0600`) with generated secrets. Only `JSW_UI_CHECK_USER`/`JSW_UI_CHECK_PASSWORD` are read from it, through the environment | all of them (Postgres host/password, `DJANGO_SECRET_KEY`, hosts, origins, URLs, Dagster home) |
+| `jira-sdlc-web/frontend/node_modules` | no | copied | none |
+| `jira-sdlc-web/data/conversations` | no (transcripts) | hard-linked | none |
+
+## Shared services that must already run
+
+The main checkout's Postgres (`jsw-postgres`), only at an instance's first start (the copy's
+source). It's checked with `pg_isready` in the step "Copy the main database" and started with
+`./stack start` in the main checkout. After that an instance needs nothing from main.
+
+## Host prerequisites
+
+Each row is a check in the step "Check the host" (the root `./stack`, for `bootstrap` and `start`).
+
+| What | Check |
+|---|---|
+| Docker Engine, usable without sudo | `docker info --format '{{.ServerVersion}}'` |
+| Docker Compose v2 | `docker compose version` |
+| curl | `curl --version` |
+| uv (instance) | `$JSW_UV`, else `~/.local/bin/uv --version` |
+| Python 3.14 through uv (instance) | `uv python find 3.14` |
+| Node + Yarn through fnm (instance) | `$JSW_NODE_BIN`, else `~/.local/share/fnm/aliases/default/bin/{node,yarn}` exist |
+| The main checkout's `frontend/node_modules` (instance) | the directory exists |
+
+## Trial notes
+
+The trial copies main's `jsw` database (about 20 MB), so main's Postgres must be running. While an
+instance runs, its Dagster schedules are on. A trial or instance that lives past a quarter hour
+syncs the registered projects too: Jira GETs, git and transcript reads.

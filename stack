@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# controlfreak-stack-contract: 1
+# stack: the jira-sdlc workspace's stack. The whole app is the jira-sdlc-web member, which has its
+# own ./stack (stack contract 1); this one checks the host, then hands every verb and argument to
+# it. Written by jst-survey/jst-stack from .jst/STACK.md; the decisions are in stack.d/README.md.
+#
+#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc>|logs <svc>> [--instance N]
+#
+# The member's stack can't find the workspace's main checkout from inside a submodule, so this
+# one tells it: JSW_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web, and JSW_INSTANCE_HOME
+# from the contract's CF_INSTANCE_HOME. The workspace's main checkout: CF_MAIN_CHECKOUT, else
+# JSW_MAIN_CHECKOUT's parent when set, else `git worktree list --porcelain`'s first entry.
+#
+# stack.d/resources.conf is a copy of jira-sdlc-web/stack.d/resources.conf (callers read it
+# here): change both together.
+
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+MEMBER=jira-sdlc-web
+MEMBER_STACK="$ROOT/$MEMBER/stack"
+NODE_BIN="${JSW_NODE_BIN:-$HOME/.local/share/fnm/aliases/default/bin}"
+UV="${JSW_UV:-$HOME/.local/bin/uv}"
+PYTHON_VERSION=3.14
+
+log() { printf '%s\n' "$*" >&2; }
+refuse() { log "refused: $*"; exit 2; }
+
+# read_conf FILE: each KEY=value as a shell variable; any other line refuses (as the member's).
+read_conf() {
+  local file=$1 line n=0
+  [ -f "$file" ] || refuse "$file is missing"
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case $line in '' | '#'*) continue ;; esac
+    [[ $line =~ ^([A-Z][A-Z0-9_]*)=([^[:space:]\"\'\$\`\\]*)$ ]] \
+      || refuse "$file line $n is not a plain KEY=value: $line"
+    printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+  done <"$file"
+}
+
+# --- the arguments: only what this wrapper needs; the member's stack checks the rest -------------
+
+VERB=${1:-}
+INSTANCE="" HAS_INSTANCE=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[i]} in
+    --instance) INSTANCE=${args[i + 1]:-} HAS_INSTANCE=1 ;;
+    --instance=*) INSTANCE=${args[i]#*=} HAS_INSTANCE=1 ;;
+  esac
+done
+
+read_conf "$ROOT/stack.d/resources.conf"
+if [ -n "$HAS_INSTANCE" ]; then
+  [[ $INSTANCE =~ ^[1-9][0-9]{0,3}$ ]] && [ "$INSTANCE" -ge "$INSTANCE_MIN" ] && [ "$INSTANCE" -le "$INSTANCE_MAX" ] \
+    || refuse "--instance must be an integer $INSTANCE_MIN-$INSTANCE_MAX (got '$INSTANCE')"
+fi
+[ -x "$MEMBER_STACK" ] \
+  || refuse "$MEMBER/stack is missing: the member isn't checked out here (git submodule update --init in the main checkout; repos.sh provision in an issue worktree)"
+
+# --- the workspace's main checkout and the instance home, for the member's stack ------------------
+
+if [ -n "${CF_MAIN_CHECKOUT:-}" ]; then
+  MAIN=$CF_MAIN_CHECKOUT
+elif [ -n "${JSW_MAIN_CHECKOUT:-}" ]; then
+  MAIN=$(dirname "$JSW_MAIN_CHECKOUT")
+else
+  MAIN=$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+fi
+[ -n "$MAIN" ] && [ -d "$MAIN/$MEMBER" ] || refuse "the workspace's main checkout isn't found ('$MAIN'): set CF_MAIN_CHECKOUT"
+export JSW_MAIN_CHECKOUT="$MAIN/$MEMBER"
+[ -z "${CF_INSTANCE_HOME:-}" ] || export JSW_INSTANCE_HOME="$CF_INSTANCE_HOME"
+
+# --- Check the host (bootstrap and start), read only --------------------------------------------
+
+missing=()
+need() { # need <what> <recipe> <command...>: record what's missing
+  local what=$1 recipe=$2
+  shift 2
+  "$@" >/dev/null 2>&1 || missing+=("NOT DONE: $what: $recipe")
+}
+check_host() {
+  need "Docker Engine, usable without sudo" "install Docker Engine (docs.docker.com), then sudo usermod -aG docker \"\$USER\" and log in again" \
+    docker info --format '{{.ServerVersion}}'
+  need "Docker Compose v2" "install the docker-compose-plugin package" docker compose version
+  need "curl" "sudo apt-get install -y curl" curl --version
+  if [ -n "$HAS_INSTANCE" ]; then
+    need "uv at $UV (JSW_UV)" "curl -LsSf https://astral.sh/uv/install.sh | sh" "$UV" --version
+    need "Python $PYTHON_VERSION through uv" "$UV python install $PYTHON_VERSION" "$UV" python find "$PYTHON_VERSION"
+    need "Node and Yarn in $NODE_BIN (JSW_NODE_BIN)" "fnm install and fnm default the Node version, then npm install -g yarn@1.22.22" \
+      test -x "$NODE_BIN/node" -a -x "$NODE_BIN/yarn"
+    need "the main checkout's frontend/node_modules ($JSW_MAIN_CHECKOUT/frontend)" "cd $JSW_MAIN_CHECKOUT/frontend && yarn" \
+      test -d "$JSW_MAIN_CHECKOUT/frontend/node_modules"
+  fi
+  if [ ${#missing[@]} -gt 0 ]; then
+    printf '%s\n' "${missing[@]}" >&2
+    return 1
+  fi
+  log "  ok"
+}
+
+case $VERB in
+  bootstrap | start)
+    printf '::step::%s\n' "Check the host" >&2
+    check_host || { printf '::step-failed::%s (exit 1)\n' "Check the host" >&2; exit 1; }
+    ;;
+esac
+
+exec "$MEMBER_STACK" "$@"
