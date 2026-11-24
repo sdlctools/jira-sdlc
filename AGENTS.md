@@ -14,6 +14,32 @@ other.
 A member's rules bind inside that member. Read them before changing anything there; this
 file only covers what spans both.
 
+## The system at a glance
+
+```
+            you / a coding assistant session
+                         │  /jira-sdlc:jira-task-assigner → executor → reviewer
+                         ▼
+ jira-sdlc-plugin   skills + scripts (jira.sh, gh.sh, statuscheck.sh, repos.sh)
+                         │ write
+                         ▼
+ the world          Jira issues · git branches and worktrees · GitHub PRs ·
+                    session transcripts (~/.claude/projects, the Muse store)
+                         │ read (Dagster syncs, every 15 min)        ▲ runs the plugin's
+                         ▼                                           │ scripts (onboarding)
+ jira-sdlc-web      Django + Postgres (read model, events) ─ React UI (:8790)
+```
+
+- **The plugin** is the process: the assigner plans a request into Jira issues, branches and
+  worktrees; the executor implements one issue in its worktree and opens its PR; the reviewer
+  reviews and lands the set. `jst-install` sets a project up. Every project-specific value
+  comes from that project's `.jst/` (never hardcoded in a skill).
+- **The web app** is a read model plus a launcher: Jira and git stay the system of record; it
+  syncs them, profiles the sessions' transcripts (tokens, turns, tools per skill run), and
+  shows every managed project together. Onboarding writes a project's `.jst/` and shows
+  statuscheck as its checklist. Next on its build order: instances, then starting and
+  following skill runs from the browser (`jira-sdlc-web/docs/architecture.md` §11).
+
 ## The contract between the members
 
 The web app runs the plugin's own scripts from the sibling member
@@ -55,3 +81,56 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
   secrets form or by hand.
 - After pulling the workspace, `git submodule update --init` brings each member to the
   commit the workspace records; a member's own work happens on its branches as usual.
+- **Git over SSH.** The members' and the workspace's remotes are private repos in the
+  `sdlctools` org; on this machine git over HTTPS uses `gh`'s own login, which can't read
+  them, so this clone's `origin` is `git@github.com:sdlctools/jira-sdlc.git` and the relative
+  member URLs in `.gitmodules` resolve to SSH too.
+
+## Running and checking
+
+|  | Command | Notes |
+| -- | -- | -- |
+| Web app | `cd jira-sdlc-web && ./stack start` (`status`, `stop`, `logs <svc>`) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
+| Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
+| Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-repos.sh`, `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what |
+| Healthcheck | `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/statuscheck.sh --role assigner` from the workspace root | read-only since JST-331; shows the `submodules` strategy and both members |
+
+## Where to look
+
+| Question | Read |
+| -- | -- |
+| What the plugin does, its concepts, the three skills end to end | `jira-sdlc-plugin/plugins/jira-sdlc/README.md`, `jira-sdlc-plugin/docs/task-lifecycle/` |
+| The branching and release process, CI | `jira-sdlc-plugin/docs/process/SDLC.md`, `docs/process/CI.md` |
+| A project's `.jst/` keys, reading config safely | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/project-config.md` |
+| `jira.sh`, branch naming, PR bases | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/jira-api-reference.md` |
+| Workspaces with member repos (this layout) | `jira-sdlc-plugin/docs/submodules/` (`SUBMODULES.md`, `repos-sh.md`, `troubleshooting.md`) |
+| Writing or changing a skill | `jira-sdlc-plugin/AGENTS.md`, `docs/contributing/skill-development-considerations.md` |
+| Other coding assistants (Codex, OpenCode, …) | `jira-sdlc-plugin/INTEGRATIONS.md` |
+| The web app's design, entities, syncs, onboarding, build order, decisions | `jira-sdlc-web/docs/architecture.md` |
+| The web UI's design system and its rules | `jira-sdlc-web/frontend/CLAUDE.md`, `frontend/docs/design/README.md`, the gallery at `/dev/design` |
+| The published plugin docs | the site built from `jira-sdlc-plugin/docs/` (URL scheme in `jira-sdlc-plugin/AGENTS.md`) |
+
+## Outside this workspace (read-only references)
+
+- `~/projects/controlfreak`: the multi-agent orchestrator the web app's stack, design system,
+  event outbox and transcript parsing were copied from (files say `controlfreak@<sha>`). Its
+  `docs/architecture.md` and its instances (`stack.d/`, stack contract 1) are the model for the
+  web app's next steps.
+- `~/src/lectures/github-101/gh-viewer-backend-app/github-web-viewer`: the earlier viewer
+  spike; the web app imported its history once (`manage.py import_viewer`) and replaces it.
+- `~/src/skills-dev/claude-code-plugins`: the plugin's checkout from before the workspace;
+  its `JST-worktrees/` hold work in flight there. Retire it once those are done.
+
+## Known gaps and open work
+
+- **The plugin's docs site moved with the repo** (`kantorv` → `sdlctools`): GitHub doesn't
+  redirect Pages, so `kantorv.github.io/jira-sdlc-tools/docs/…` 404s, and 42 files (13 in the
+  shipped plugin) still name it. Needs a decision (a redirect site, or a custom domain) and an
+  issue.
+- **The web app reads only a workspace's own git history**, not its members' (this workspace
+  shows 2 commits). Its `JSW` project row points at this workspace; its `JST` row still points
+  at the old plugin checkout.
+- **JST-330** (the assigner's retroactive mode) is filed, not built: the web app's "Promote
+  to issue" waits for it.
+- Sessions started here keep their own Claude Code memory (keyed by this path), separate from
+  the plugin checkout's.
