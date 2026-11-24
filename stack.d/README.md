@@ -8,7 +8,7 @@ isn't run, and the trial was run.
 
 | File | What it holds |
 |---|---|
-| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack` |
+| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack`. Two verbs of its own, main checkout only: `update` (ff-only pull of the workspace and the members, `uv pip install`/`yarn install` for changed pins, migrate, restart only what the new code needs, never Dagster mid-run) and `land [--push]` (one `land <members>: …` commit moving the gitlinks to the members' pushed commits) |
 | `resources.conf` | a copy of `jira-sdlc-web/stack.d/resources.conf`, for callers at the root. **Change both together** |
 | `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart`, `logs`) |
 | `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, PID files, waits) |

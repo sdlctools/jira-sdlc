@@ -6,6 +6,16 @@
 #
 #   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc>|logs <svc>> [--instance N]
 #
+# Two verbs of the workspace's own, main checkout only (they span the workspace and its members):
+#   ./stack update          ff-only pull of the workspace and every clean member (each on its own
+#                           branch), install what changed (uv, yarn), migrate, restart only what the
+#                           new code needs (never Dagster mid-run). A member the pull added is checked
+#                           out on its .gitmodules branch
+#   ./stack land [--push]   commit the members' new position in the workspace (one `land <members>: …`
+#                           commit, gitlinks only, commits already on origin only), after ./stack
+#                           update pulled them. --push pushes the workspace too, if it holds only land
+#                           commits
+#
 # The member's stack can't find the workspace's main checkout from inside a submodule, so this
 # one tells it: JSW_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web, and JSW_INSTANCE_HOME
 # from the contract's CF_INSTANCE_HOME. The workspace's main checkout: CF_MAIN_CHECKOUT, else
@@ -71,6 +81,247 @@ fi
 [ -n "$MAIN" ] && [ -d "$MAIN/$MEMBER" ] || refuse "the workspace's main checkout isn't found ('$MAIN'): set CF_MAIN_CHECKOUT"
 export JSW_MAIN_CHECKOUT="$MAIN/$MEMBER"
 [ -z "${CF_INSTANCE_HOME:-}" ] || export JSW_INSTANCE_HOME="$CF_INSTANCE_HOME"
+
+# --- update and land: the workspace's own verbs, main checkout only ---------------------------------
+# They report on stdout. Adapted from talking-head.dev's ./stack (update, land), for two members.
+
+if [ -t 1 ]; then C_B='\033[1m' C_OK='\033[32m' C_WARN='\033[33m' C_BAD='\033[31m' C_0='\033[0m'
+else C_B='' C_OK='' C_WARN='' C_BAD='' C_0=''; fi
+b() { printf "${C_B}%s${C_0}" "$*"; }
+ok() { printf "${C_OK}%s${C_0}" "$*"; }
+warn() { printf "${C_WARN}%s${C_0}" "$*"; }
+bad() { printf "${C_BAD}%s${C_0}" "$*"; }
+
+WEB="$ROOT/$MEMBER"
+mapfile -t MEMBERS < <(git config -f "$ROOT/.gitmodules" --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
+checked_out() { [ -e "$ROOT/$1/.git" ]; }   # an uninitialized submodule is an empty folder
+member_branch() { git config -f "$ROOT/.gitmodules" "submodule.$1.branch" || echo development; }
+
+# Only in the main checkout: an issue worktree gets its code from its own branch, and the skills
+# land its members through the issue's PRs.
+main_only() {
+  [ -z "$HAS_INSTANCE" ] || refuse "$VERB is for the main checkout; it takes no --instance"
+  local main_wt
+  main_wt=$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
+  [ "$(readlink -f "$main_wt")" = "$ROOT" ] \
+    || refuse "$VERB is for the main checkout ($main_wt); a worktree gets its code from its own branch"
+}
+
+web_compose() { env -u POSTGRES_PASSWORD docker compose -f "$WEB/ops/docker-compose.yml" "$@"; }
+postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)" ]; }
+svc_port() { case $1 in api) echo "$API_PORT" ;; dagster) echo "$DAGSTER_PORT" ;; frontend) echo "$FRONTEND_PORT" ;; esac; }
+svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null; }
+port_up() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+
+# Dagster runs in progress (a sync, a Setup action): a restart would kill them.
+dagster_busy() {
+  local db
+  db=$( { grep -E '^DAGSTER_POSTGRES_DB=' "$WEB/backend/.env.local" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'\r"; } || true)
+  [[ ${db:=jsw_dagster} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
+  [ "$(web_compose exec -T postgres psql -U jsw -d "$db" -tAqX \
+    -c "select count(*) from runs where status in ('STARTING', 'STARTED', 'CANCELING')" 2>/dev/null || echo 0)" -gt 0 ]
+}
+
+# after_pull <repo> <changed files>: install what the change needs (progress on stderr); print the
+# services the new code needs restarted. runserver reloads Python and Vite hot-reloads front-end
+# code, so they restart only for new packages. Dagster's code server keeps pipeline/ and the core
+# code its sensor and schedules import, so it restarts for those (runs start fresh per run).
+after_pull() {
+  local r=$1 files=$2
+  case $r in
+    "$MEMBER")
+      if grep -qE '^(backend|pipeline)/requirements\.txt$' <<<"$files"; then
+        "$UV" pip install -q --python "$WEB/venv/bin/python" -r "$WEB/backend/requirements.txt" -r "$WEB/pipeline/requirements.txt" >&2 \
+          && echo "  $r: $(ok "uv pip install")" >&2
+        grep -qx 'pipeline/requirements.txt' <<<"$files" \
+          && echo "  $r: $(warn "Dagster's pins changed"): if its release notes ask for it, run dagster instance migrate" >&2
+        echo api dagster
+      fi
+      if grep -qE '^frontend/(package\.json|yarn\.lock)$' <<<"$files"; then
+        (cd "$WEB/frontend" && PATH="$NODE_BIN:$PATH" yarn install --frozen-lockfile --silent) >&2 \
+          && echo "  $r: $(ok "yarn install")" >&2
+        echo frontend
+      fi
+      grep -qE '^(pipeline/.*\.(py|yaml)|backend/server/core/[^/]*\.py)$' <<<"$files" && echo dagster
+      grep -qE '^(stack|stack\.d/.*|ops/.*)$' <<<"$files" \
+        && echo "  $r: $(warn "its stack or compose file changed"): running services keep their settings; ./stack stop --infra && ./stack start applies a compose change" >&2
+      ;;
+    jira-sdlc-plugin) ;;   # no install: the web app runs its scripts from this checkout, so the next call uses them
+  esac
+  return 0
+}
+
+update() {
+  local r dir name branch before after need=() err installs mbranch
+  err=$(mktemp) installs=$(mktemp)
+  echo "$(b "Pull") (fast-forward only; repos with local changes are skipped)"
+  for r in . "${MEMBERS[@]}"; do
+    dir="$ROOT/$r"; name=$([ "$r" = . ] && echo workspace || echo "$r")
+    if [ "$r" != . ] && ! checked_out "$r"; then
+      # A member the workspace pull just added (or one never checked out): a pull doesn't clone it.
+      mbranch=$(member_branch "$r")
+      if git -C "$ROOT" submodule update -q --init -- "$r" 2>"$err" && git -C "$dir" switch -q "$mbranch" 2>>"$err"; then
+        echo "  $name ($mbranch): $(ok "checked out (new member)")"
+        echo "  $r: $(warn "new member, not set up yet"): see its README" >>"$installs"
+      else echo "  $name: $(bad "checkout failed"): $(head -1 "$err")"; fi
+      continue
+    fi
+    if [ -n "$(git -C "$dir" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+      echo "  $name: $(warn "skipped, uncommitted changes")"; continue
+    fi
+    branch=$(git -C "$dir" branch --show-current)
+    [ -n "$branch" ] || { echo "  $name: $(warn "skipped, detached HEAD") (git -C $r switch $(member_branch "$r"))"; continue; }
+    before=$(git -C "$dir" rev-parse HEAD)
+    # --no-recurse-submodules: the members follow their own branch here, not the workspace's pointers.
+    if ! git -C "$dir" pull -q --ff-only --no-recurse-submodules 2>"$err"; then
+      echo "  $name: $(bad "pull failed"): $(head -1 "$err")"; continue
+    fi
+    after=$(git -C "$dir" rev-parse HEAD)
+    if [ "$before" = "$after" ]; then echo "  $name ($branch): up to date"; continue; fi
+    echo "  $name ($branch): $(ok "$(git -C "$dir" rev-list --count "$before..$after") new commit(s)")"
+    # shellcheck disable=SC2207
+    need+=($(after_pull "$r" "$(git -C "$dir" diff --name-only "$before" "$after")" 2>>"$installs"))
+  done
+  rm -f "$err"
+  local moved; moved=$(git -C "$ROOT" submodule status 2>/dev/null | grep -c '^+' || true)
+  [ "$moved" = 0 ] || echo "  $(warn "$moved member pointer(s) behind the checkouts"): ./stack land records them in the workspace"
+
+  echo "$(b "Install")"
+  if [ -s "$installs" ]; then cat "$installs"; else echo "  nothing to install"; fi
+  rm -f "$installs"
+
+  echo "$(b "Database")"
+  if [ ! -x "$WEB/venv/bin/python" ]; then
+    echo "  $(warn "no venv in $MEMBER"): migrate skipped (see its README)"
+  elif postgres_up; then
+    if ! (cd "$WEB/backend/server" && DJANGO_SETTINGS_MODULE=server.settings_local "$WEB/venv/bin/python" manage.py migrate --noinput \
+        | grep -E "Apply|No migrations" | sed 's/^ */  /'); then
+      echo "  $(bad "migrate failed"): nothing restarted; fix it, then run ./stack update or manage.py migrate"
+      return 1
+    fi
+  else echo "  $(warn "Postgres not up"): migrate skipped (./stack start migrates)"; fi
+
+  echo "$(b "Restart")"
+  if [ ${#need[@]} = 0 ]; then echo "  nothing to restart"; return 0; fi
+  local s p
+  for s in api dagster frontend; do
+    [[ " ${need[*]} " == *" $s "* ]] || continue
+    p=$(svc_port "$s")
+    if [ "$s" = dagster ] && svc_alive dagster && dagster_busy; then
+      echo "  dagster: $(warn "a run is in progress"): not restarted now (it would be killed); ./stack restart dagster when it's done"
+    elif svc_alive "$s"; then
+      if "$MEMBER_STACK" restart "$s" >/dev/null 2>&1; then echo "  $s: $(ok restarted)"
+      else echo "  $s: $(bad "restart failed"): ./stack logs $s"; fi
+    elif port_up "$p"; then echo "  $s: $(warn "runs outside ./stack"): restart it yourself to load the new code"
+    else echo "  $s: not running (./stack start when you want it)"; fi
+  done
+}
+
+# land: commit the members' pointers, nothing else. update pulls every member on its own branch,
+# so after a member PR merges (the landing PR pinned the issue branch's tip, not the merge commit)
+# or a direct push, the members sit past the commits the workspace pins. land records where they
+# are now in one workspace commit, `land <members>: <what>`, gitlinks only (other changes stay as
+# they are). It never pulls a member (update installs what a pull brings): run ./stack update
+# first. A pointer moves only forward, only for a member on its .gitmodules branch, and only to a
+# commit already on that branch at origin. The workspace is fast-forwarded first (origin may hold
+# a landing already); --push then pushes it, listing what goes out, but only when every commit
+# ahead of origin is a `land` commit: other local work is never pushed here.
+# Exit: 0 all fine, 1 warnings only, 2 any error.
+land() {
+  local push=0 err warns=0 errs=0 m want pin head ahead n paths=() names=() body="" title subj branch pwarns
+  case ${1:-} in --push) push=1 ;; "") ;; *) echo "usage: ./stack land [--push]"; return 2 ;; esac
+  err=$(mktemp)
+  branch=$(git -C "$ROOT" branch --show-current)
+  [ -n "$branch" ] || { echo "  workspace: $(bad "detached HEAD"), nothing landed (git switch development)"; rm -f "$err"; return 2; }
+
+  echo "$(b "Workspace") ($branch)"
+  git -C "$ROOT" fetch -q origin 2>"$err" || { echo "  $(bad "fetch failed"): $(head -1 "$err")"; rm -f "$err"; return 2; }
+  if ! git -C "$ROOT" rev-parse -q --verify '@{u}' >/dev/null; then
+    echo "  $(warn "no upstream branch")"; warns=$((warns + 1))
+  elif git -C "$ROOT" merge-base --is-ancestor '@{u}' HEAD; then
+    echo "  has everything origin has"
+  elif [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+    echo "  $(bad "behind origin, with uncommitted changes"): nothing landed (commit or stash them, then ./stack land)"; rm -f "$err"; return 2
+  elif git -C "$ROOT" pull -q --ff-only --no-recurse-submodules 2>"$err"; then
+    echo "  $(ok "fast-forwarded") to $(git -C "$ROOT" rev-parse --short HEAD)"
+  else
+    echo "  $(bad "diverged from origin"): nothing landed (git pull --rebase, then ./stack land): $(head -1 "$err")"; rm -f "$err"; return 2
+  fi
+
+  echo "$(b "Pointers")"
+  pwarns=$warns
+  for m in "${MEMBERS[@]}"; do checked_out "$m" && timeout 15 git -C "$ROOT/$m" fetch -q origin 2>/dev/null & done; wait
+  for m in "${MEMBERS[@]}"; do
+    checked_out "$m" || continue
+    want=$(member_branch "$m")
+    pin=$(git -C "$ROOT" ls-tree HEAD -- "$m" | awk '{print $3}')
+    head=$(git -C "$ROOT/$m" rev-parse HEAD)
+    if [ "$(git -C "$ROOT/$m" branch --show-current)" != "$want" ]; then
+      [ "$pin" = "$head" ] && continue
+      echo "  $m: $(warn "not on $want"): pointer left at ${pin:0:7}"; warns=$((warns + 1)); continue
+    fi
+    ahead=$(git -C "$ROOT/$m" rev-list --count "HEAD..origin/$want" 2>/dev/null || echo 0)
+    [ "$ahead" -gt 0 ] && echo "  $m: $ahead newer commit(s) on origin/$want: ./stack update, then ./stack land, to land them too"
+    [ -n "$pin" ] && [ "$pin" != "$head" ] || continue
+    if ! git -C "$ROOT/$m" merge-base --is-ancestor "$pin" HEAD 2>/dev/null; then
+      echo "  $m: $(warn "at ${head:0:7}, not ahead of the pin ${pin:0:7}"): pointer left alone"; warns=$((warns + 1)); continue
+    fi
+    if ! git -C "$ROOT/$m" merge-base --is-ancestor HEAD "origin/$want" 2>/dev/null; then
+      n=$(git -C "$ROOT/$m" rev-list --count "origin/$want..HEAD")
+      echo "  $m: $(warn "$n commit(s) not on origin/$want yet"): pointer left at ${pin:0:7} (push them, then ./stack land)"
+      warns=$((warns + 1)); continue
+    fi
+    paths+=("$m"); names+=("${m#jira-sdlc-}")
+    # --first-parent: a merged PR reads as its merge commit; its feature commits were pinned already.
+    body+="$m ${pin:0:7}..${head:0:7}:"$'\n'"$(git -C "$ROOT/$m" log --first-parent --format='  %h %s' "$pin..HEAD")"$'\n'
+    echo "  $m: ${pin:0:7} → $(ok "${head:0:7}") ($(git -C "$ROOT/$m" rev-list --first-parent --count "$pin..HEAD") commit(s))"
+  done
+
+  if [ ${#paths[@]} = 0 ]; then
+    [ "$warns" = "$pwarns" ] && echo "  every member pointer matches its checkout"
+  else
+    # The title: one commit gets its subject, more a count; the body lists every commit, member by member.
+    n=$(grep -c '^  ' <<<"$body")
+    subj=$(grep -m1 '^  ' <<<"$body" | cut -d' ' -f4-)
+    title="land $(printf '%s, ' "${names[@]}")"; title=${title%, }
+    if [ "$n" -eq 1 ]; then title+=": $subj"; else title+=": $n commits"; fi
+    if git -C "$ROOT" commit -q -m "$title" -m "$body" --only -- "${paths[@]}" 2>"$err"; then
+      echo "  $(ok "committed") $(git -C "$ROOT" rev-parse --short HEAD) $title"
+    else
+      echo "  $(bad "commit failed"): $(head -1 "$err") (git commit -- ${paths[*]})"; errs=$((errs + 1))
+    fi
+  fi
+
+  echo "$(b "Push") ($branch)"
+  if ! git -C "$ROOT" rev-parse -q --verify '@{u}' >/dev/null; then
+    echo "  $(warn "no upstream branch"): nothing pushed"; warns=$((warns + 1))
+  elif ahead=$(git -C "$ROOT" rev-list --count '@{u}..HEAD'); [ "$ahead" = 0 ]; then
+    echo "  nothing to push: origin has everything"
+  else
+    git -C "$ROOT" log --format='      %h %s' '@{u}..HEAD'
+    n=$(git -C "$ROOT" log --format=%s '@{u}..HEAD' | grep -vc '^land ' || true)
+    if [ $push = 0 ]; then
+      echo "  $ahead commit(s) not on origin: ./stack land --push (or git push) to share them"
+    elif [ "$n" -gt 0 ]; then
+      echo "  $(warn "nothing pushed"): $n of these aren't land commits; push them yourself if they're meant to go"
+      warns=$((warns + 1))
+    elif git -C "$ROOT" push -q 2>"$err"; then
+      echo "  $(ok "pushed") $ahead commit(s) to origin/$branch"
+    else
+      echo "  $(bad "push failed"):"; grep -v '^remote:' "$err" | head -6 | sed 's/^/    /'; errs=$((errs + 1))
+    fi
+  fi
+  rm -f "$err"
+
+  if [ $errs -gt 0 ]; then echo "$(bad "land finished with $errs error(s) and $warns warning(s)")"; return 2
+  elif [ $warns -gt 0 ]; then echo "$(warn "land finished with $warns warning(s)")"; return 1; fi
+  echo "$(ok "land complete")"
+}
+
+case $VERB in
+  update) main_only; set +e; update; exit $? ;;
+  land) main_only; set +e; land "${@:2}"; exit $? ;;
+esac
 
 # --- Check the host (bootstrap and start), read only --------------------------------------------
 
