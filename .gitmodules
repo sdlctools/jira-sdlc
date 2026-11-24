@@ -1,0 +1,8 @@
+[submodule "jira-sdlc-plugin"]
+	path = jira-sdlc-plugin
+	url = ../jira-sdlc-tools.git
+	branch = development
+[submodule "jira-sdlc-web"]
+	path = jira-sdlc-web
+	url = ../jira-sdlc-web.git
+	branch = development
