@@ -37,11 +37,11 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 
 ## Working in the workspace
 
-- **Jira project `JST`** (`.jst/jira-sdlc-tools.env`) tracks work in either member, as it
-  tracked the plugin before the workspace existed (its done issues stay where they are). The
-  jira-sdlc scripts find the project root as the outermost repository with a `.jst/`, so from
-  anywhere in this workspace they use this one; the plugin member's own `.jst/` (also `JST`)
-  still applies when the plugin repo is worked on by itself.
+- **Jira project `JSW`** (`.jst/jira-sdlc-tools.env`) tracks work started here, in either
+  member. The jira-sdlc scripts find the project root as the outermost repository with a
+  `.jst/`, so from anywhere in this workspace they use this one, not the plugin member's own
+  `.jst/` (`JST`, which still applies when the plugin repo is worked on by itself, and holds
+  the plugin's history).
 - **The skills support members on single-step planned work** (JST-322): the assigner cuts
   the issue branch in each member an issue touches, and the reviewer lands them. Multistep
   and hotfix runs with members aren't supported yet.
