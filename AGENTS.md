@@ -71,8 +71,20 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 - **The skills support members on single-step planned work** (JST-322): the assigner cuts
   the issue branch in each member an issue touches, and the reviewer lands them. Multistep
   and hotfix runs with members aren't supported yet.
+- **One PR per change, based on `development`: never stack PRs.** When one change builds on
+  another, open the second PR after the first merges, from a branch cut from the new
+  `development`. A PR based on another PR's branch lands there if it is merged before GitHub
+  retargets it, which it does only after the first merge deletes that branch: jira-sdlc-web#5
+  was merged 23 s after #4 and landed on `feature/onboarding-runs`, and needed #6 to reach
+  `development`. (The skills' multistep sub-task PRs into a parent branch are another matter:
+  that base is the plan, and the reviewer lands the parent.)
+- **After member PRs merge, `./stack update`, then `./stack land --push`** (main checkout).
+  `update` pulls the workspace and each member **on the branch it is on**, so switch a member
+  left on an issue branch back to `development` first. `land` commits the members' new
+  pointers (`land <members>: …`) and pushes only when every commit ahead is a land commit.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
-  a workspace commit must never name a member commit its remote doesn't have.
+  a workspace commit must never name a member commit its remote doesn't have. `land` pins only
+  commits already on a member's origin.
 - **Run the skills from this checkout of the plugin** when testing a plugin change:
   `claude --plugin-dir jira-sdlc-plugin/plugins/jira-sdlc`. The marketplace install is the
   plugin's default branch, which lags `development`.
@@ -90,9 +102,10 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 
 |  | Command | Notes |
 | -- | -- | -- |
-| Web app | `cd jira-sdlc-web && ./stack start` (`status`, `stop`, `logs <svc>`) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
+| Web app | `./stack start` from the workspace root (`status`, `stop`, `logs <svc>`; `./stack help` lists every verb) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
 | Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
 | Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-repos.sh`, `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what |
+| Members' updates | `./stack update`, then `./stack land --push` | main checkout only: pull, install, migrate, restart what changed; then record and push the members' new pointers |
 | Healthcheck | `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/statuscheck.sh --role assigner` from the workspace root | read-only since JST-331; shows the `submodules` strategy and both members |
 
 ## Where to look

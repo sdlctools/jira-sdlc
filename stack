@@ -52,6 +52,20 @@ read_conf() {
 # --- the arguments: only what this wrapper needs; the member's stack checks the rest -------------
 
 VERB=${1:-}
+
+# The usage names this wrapper's own verbs too: the member's stack can't know them.
+usage() {
+  cat <<'USAGE'
+usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all>|logs <api|dagster|frontend|postgres>> [--instance N]
+       ./stack update          main checkout: ff-only pull of the workspace and its members, install, migrate, restart what changed
+       ./stack land [--push]   main checkout: commit the members' new position in the workspace; --push pushes it
+USAGE
+}
+case $VERB in
+  status | start | stop | teardown | bootstrap | restart | logs | update | land) ;;
+  help | -h | --help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
 INSTANCE="" HAS_INSTANCE=""
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
