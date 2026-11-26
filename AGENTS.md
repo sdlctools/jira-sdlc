@@ -127,6 +127,7 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 | The web app's design, entities, syncs, onboarding, build order, decisions | `jira-sdlc-web/docs/architecture.md` |
 | The web UI's design system and its rules | `jira-sdlc-web/frontend/CLAUDE.md`, `frontend/docs/design/README.md`, the gallery at `/dev/design` |
 | The published plugin docs | the site built from `jira-sdlc-plugin/docs/` (URL scheme in `jira-sdlc-plugin/AGENTS.md`) |
+| Following a session from the phone, push notifications when Claude is blocked | `docs/remote-control-mobile.md` |
 
 ## Outside this workspace (read-only references)
 
