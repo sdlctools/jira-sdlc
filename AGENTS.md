@@ -53,6 +53,8 @@ change to both members, made in the same issue:
 | `statuscheck.sh --role <role>` | the Setup tab's checklist: its markdown table (`check \| status \| detail`, status `OK`/`FAIL`/`WARN`/`INFO`) and the remedies under it | `jira-sdlc-web/backend/server/core/statuscheck.py` |
 | `gh.sh` | GitHub calls, per-request `GH_TOKEN` (JST-331): never a `gh auth login` | through statuscheck |
 | `jst-survey`, `jst-stack` (headless, `claude -p`) | the Setup tab's runs: the skill's last line is its marker (`STACK DOC WRITTEN <PR url>`, `STACK DOC NOT WRITTEN: <reason>`, `STACK WRITTEN <PR url>`, `STACK WRITTEN, TRIAL NOT RUN: <reason> <PR url>`, `STACK SKIPPED <PR url>`, `STACK NOT WRITTEN: <reason>`), which gives the run's outcome and its PR | `jira-sdlc-web/backend/server/core/setup_runs.py` (`MARKER_RE`, `OUTCOME_OF`) |
+| `instance.sh number <KEY>` / `owner <N>` / `list` (`--conf <resources.conf>`) | the Instances tab (slice 5a): N for an issue worktree, its owner and home (`key=value` lines), stale claims (`<N> <live\|stale> <owner>` lines) | `jira-sdlc-web/backend/server/core/instances.py` |
+| a project's `./stack status --instance N` (stack contract v1) | the Instances tab's state: its exit code (0 = every service answers, 2 = refused), its output shown as is | `jira-sdlc-web/backend/server/core/instances.py` |
 | `skills/_shared/templates/` | onboarding copies `jira-sdlc-tools.local.env.example` into a new project's `.jst/` | `jira-sdlc-web/backend/server/core/jst_config.py` |
 
 Two more things the web app relies on: Claude Code's transcript folders
