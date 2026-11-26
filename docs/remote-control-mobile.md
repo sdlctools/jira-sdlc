@@ -29,7 +29,8 @@ To start a new session already connected, use `claude --remote-control` (or `cla
 
 ## Step 2: turn on push notifications
 
-Type `/config` in the terminal and switch on both toggles:
+Type `/config` in the terminal, then type `push` in its search box: that filters the list down to the two toggles.
+Switch on both:
 
 | Toggle | What pushes |
 | --- | --- |
