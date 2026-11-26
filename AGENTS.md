@@ -83,10 +83,15 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
   was merged 23 s after #4 and landed on `feature/onboarding-runs`, and needed #6 to reach
   `development`. (The skills' multistep sub-task PRs into a parent branch are another matter:
   that base is the plan, and the reviewer lands the parent.)
-- **After member PRs merge, `./stack update`, then `./stack land --push`** (main checkout).
-  `update` pulls the workspace and each member **on the branch it is on**, so switch a member
-  left on an issue branch back to `development` first. `land` commits the members' new
-  pointers (`land <members>: …`) and pushes only when every commit ahead is a land commit.
+- **Work done through the skills is landed by the reviewer, not by `./stack land`.** After
+  the member PRs merge, rerun the reviewer from the issue's worktree: it commits the member
+  pointers on the issue branch and opens the workspace's landing PR (JSW-15:
+  sdlctools/jira-sdlc#3). Merge that, then `./stack update` in the main checkout. `update`
+  pulls the workspace and each member **on the branch it is on**, so switch a member left on
+  an issue branch back to `development` first.
+- **Member changes made by hand, outside the skills: `./stack update`, then
+  `./stack land --push`** (main checkout). `land` commits the members' new pointers
+  (`land <members>: …`) and pushes only when every commit ahead is a land commit.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
@@ -110,7 +115,7 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 | Web app | `./stack start` from the workspace root (`status`, `stop`, `logs <svc>`; `./stack help` lists every verb) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
 | Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
 | Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-repos.sh`, `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what |
-| Members' updates | `./stack update`, then `./stack land --push` | main checkout only: pull, install, migrate, restart what changed; then record and push the members' new pointers |
+| Members' updates | skills' work: rerun the reviewer from the issue's worktree, merge its landing PR, then `./stack update`; by hand: `./stack update`, then `./stack land --push` | `update` runs in the main checkout only: pull, install, migrate, restart what changed. The reviewer (or `land`, for hand-made member changes) records the members' new pointers |
 | Healthcheck | `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/statuscheck.sh --role assigner` from the workspace root | read-only since JST-331; shows the `submodules` strategy and both members |
 
 ## Where to look
