@@ -15,4 +15,7 @@ if [ -z "${JST_INSTANCE:-}" ]; then
   esac
 fi
 ./stack stop --instance "$JST_INSTANCE"
-exec ./stack teardown --instance "$JST_INSTANCE"
+./stack teardown --instance "$JST_INSTANCE"
+# The worktree is about to go: release its claim (instance.sh release), never another's.
+owner="$HOME/.local/state/$(sed -n 's/^NAME_PREFIX=//p' stack.d/resources.conf)/i$JST_INSTANCE/owner"
+[ "$(cat "$owner" 2>/dev/null)" != "$(pwd -P)" ] || rm -f "$owner"
