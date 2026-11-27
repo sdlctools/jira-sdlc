@@ -45,8 +45,8 @@ root `./stack` that delegates to `jira-sdlc-web/stack` (see *What the stack need
 | -- | -- | -- | -- |
 | Postgres `jsw` (app DB) | container `jsw-postgres`, 127.0.0.1:53190, volume `jsw_pgdata` | **own copy**: container `jsw-i<N>-postgres` at 10.231.N.20:5432 (no host port), volume `jsw-i<N>_pgdata`, generated password. At the first start it is filled with a **copy of the main `jsw` database** (`pg_dump` from `jsw-postgres`). Copied `StatusCheck` and `SetupAction` rows in `queued` or `running` are marked `failed` before Dagster starts, then the branch's migrations run. Kept until `teardown` | the user's choice: an instance shows real data at once. Own container, because a branch's migration must not reach the main data. The queued rows are cleared because the instance's `setup_queue` sensor would otherwise run them again (a `git push`, a Jira scratch issue) |
 | Postgres `jsw_dagster` | in `jsw-postgres` | **own copy**, in the instance's Postgres, **empty** (not copied) | main's run history and queued runs must not run again in an instance |
-| Ports | 127.0.0.1: 8590 api, 8690 dagster, 8790 frontend, 53190 postgres | **own copy**: the same port numbers on the instance's own address 10.231.N.1. Postgres is only on the instance network. No host port taken | an address per instance means nothing is derived per port and nothing collides |
-| Docker network | none (host) | **own copy**: bridge `jsw-net-i<N>`, 10.231.N.0/24, gateway 10.231.N.1 | the instance's address lives on it |
+| Ports | 127.0.0.1: 8590 api, 8690 dagster, 8790 frontend, 53190 postgres | **own copy** (JSW-30): three loopback ports from the `PORT_BASE` block, named `i<N>.localhost`. Postgres is only on the instance network | browsers resolve `*.localhost` to loopback themselves, and a name per instance keeps its session cookie its own (until JSW-30: the same port numbers on the network's gateway 10.231.N.1) |
+| Docker network | none (host) | **own copy**: bridge `jsw-net-i<N>`, 10.231.N.0/24, gateway 10.231.N.1 | the instance's Postgres lives on it |
 | Env file | `jira-sdlc-web/backend/.env.local` (ignored, from `backend/.env.local.example`) | **own copy**: `$H/env` (`H=~/.local/state/jsw/i<N>`, or `JSW_INSTANCE_HOME`), written once by the stack with generated `POSTGRES_PASSWORD` and `DJANGO_SECRET_KEY` and the instance's hosts and origins. Only `JSW_UI_CHECK_USER`/`_PASSWORD` are read from main's `.env.local` (through the environment, never argv) | no secret is shared, and the values are the instance's own |
 | UI-check staff user | in main's DB if made by hand | created or updated at every start from main's `JSW_UI_CHECK_*` (skipped when unset) | a browser check can log in |
 | Python venv | `jira-sdlc-web/venv` (Python 3.14, `uv venv`) | **own copy**: the worktree's `jira-sdlc-web/venv`, made at bootstrap with `uv venv --python 3.14` and `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt` (hard links from uv's cache) | the user's choice: a branch that changes a requirements file must not touch main's venv |
@@ -73,9 +73,9 @@ flowchart LR
     m_api --> m_plugin["jira-sdlc-plugin scripts"]
     m_dag --> m_plugin
   end
-  subgraph inst["Issue worktree (instance N, 10.231.N.1)"]
-    i_web["frontend :8790"] --> i_api["api :8590"]
-    i_dag["dagster :8690"]
+  subgraph inst["Issue worktree (instance N, iN.localhost)"]
+    i_web["frontend :23000+3(N-1)+2"] --> i_api["api :23000+3(N-1)"]
+    i_dag["dagster :23000+3(N-1)+1"]
     i_api --> i_db[("own Postgres, copy of main jsw")]
     i_dag --> i_db
     i_api --> i_plugin["worktree plugin scripts"]
@@ -94,11 +94,13 @@ flowchart LR
 
 - **The values**, from `jira-sdlc-web/stack.d/resources.conf`: `NAME_PREFIX=jsw`, `DB_PORT=53190`,
   `API_PORT=8590`, `DAGSTER_PORT=8690`, `FRONTEND_PORT=8790`, `SUBNET=10.231.0.0/16`,
-  `INSTANCE_MIN=1`, `INSTANCE_MAX=250`, `PORT_BASE=23000`, `PORT_COUNT=1000` (reserved, unused).
+  `INSTANCE_MIN=1`, `INSTANCE_MAX=250`, `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
+  (the instances' services since JSW-30).
   Chosen clear of ControlFreak (10.229/16, 21000-), CTA (20000-), THS (22000-) and sublimationapp
   (10.222.x) (`docs/architecture.md` §7, §10).
-- **Per instance**: no host ports. One /24 (10.231.N.0/24): services on .1 at 8590/8690/8790,
-  Postgres on .20:5432. At most 250 instances. N comes from the plugin's derivation into
+- **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 3(N-1)` (api), `+1` (Dagster),
+  `+2` (frontend), named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
+  host port. At most 250 instances. N comes from the plugin's derivation into
   `INSTANCE_MIN..MAX`.
 - **Names it makes**. Main: compose project `jsw`, container `jsw-postgres`, volume `jsw_pgdata`.
   Instance N: compose project `jsw-i<N>`, container `jsw-i<N>-postgres`, volume

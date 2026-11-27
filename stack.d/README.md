@@ -24,15 +24,15 @@ needs them when the member is cloned by itself.
 | Service | Runs | Main checkout | Instance N | Ready when |
 |---|---|---|---|---|
 | postgres | `postgres:17` in Docker | `jsw-postgres`, 127.0.0.1:53190 | `jsw-i<N>-postgres`, 10.231.N.20:5432 on `jsw-net-i<N>`, no host port | compose healthcheck `pg_isready` |
-| api | `venv/bin/python manage.py runserver <bind>:8590` | 127.0.0.1:8590 | 10.231.N.1:8590 | `GET /status/health/` → 200 |
-| dagster | `venv/bin/dagster dev -m pipeline.definitions -h <bind> -p 8690` | 127.0.0.1:8690 | 10.231.N.1:8690 | `GET /server_info` answers |
-| frontend | `yarn dev` (Vite, `JSW_BIND_HOST`, `JSW_API_ORIGIN`) | 127.0.0.1:8790 | 10.231.N.1:8790 | `GET /` → 200 |
+| api | `venv/bin/python manage.py runserver 127.0.0.1:<port>` | 127.0.0.1:8590 | `i<N>.localhost:<23000 + 3(N-1)>` | `GET /status/health/` → 200 |
+| dagster | `venv/bin/dagster dev -m pipeline.definitions -h 127.0.0.1 -p <port>` | 127.0.0.1:8690 | `i<N>.localhost:<api + 1>` | `GET /server_info` answers |
+| frontend | `yarn dev` (Vite, `JSW_BIND_HOST`, `JSW_FRONTEND_PORT`, `JSW_API_ORIGIN`) | 127.0.0.1:8790 | `i<N>.localhost:<api + 2>` | `GET /` → 200 |
 
 ## What an instance shares and what it gets
 
 | Asset | Shared or isolated | Why | How |
 |---|---|---|---|
-| ports | isolated | two processes can't bind one address and port | an address per instance (10.231.N.1), the same port numbers. No host port block is used (`PORT_BASE` is reserved) |
+| ports, name | isolated | two processes can't bind one address and port, and cookies are scoped by host, not port | three loopback ports per instance from the `PORT_BASE` block (`PORTS_PER_INSTANCE=3`), named `i<N>.localhost`, which browsers resolve to loopback. Django answers only to that name, so each instance's sign-in is its own (JSW-30, `../jira-sdlc-web/stack.d/README.md`). Postgres stays on the instance's network |
 | `jsw` database | isolated, a copy | the human's choice: real data at once. A branch's migration must not reach main | first start only: `pg_dump` of main's `jsw` restored in one transaction, then `queued`/`running` `StatusCheck` and `SetupAction` rows marked `failed`, then `migrate`. Kept until `teardown` |
 | `jsw_dagster` database | isolated, empty | main's run history and queued runs must not run again | created in the instance's Postgres |
 | venv | isolated | the human's choice: a requirements change stays in its branch | `uv venv --python 3.14` + `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt` into the checkout's `jira-sdlc-web/venv`. A stamp holds the requirements' hash, so a changed file reinstalls |
