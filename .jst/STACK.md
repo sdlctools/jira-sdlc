@@ -100,8 +100,9 @@ flowchart LR
   (10.222.x) (`docs/architecture.md` §7, §10).
 - **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 3(N-1)` (api), `+1` (Dagster),
   `+2` (frontend), named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
-  host port. At most 250 instances. N comes from the plugin's derivation into
-  `INSTANCE_MIN..MAX`.
+  host port. At most 250 instances. N is the worktree's claim in `INSTANCE_MIN..MAX`: the executor's
+  `instance.sh assign` (the issue key's hash when free, else the next free N), read back by the
+  hooks and the app, never recomputed from the key (JSW-31).
 - **Names it makes**. Main: compose project `jsw`, container `jsw-postgres`, volume `jsw_pgdata`.
   Instance N: compose project `jsw-i<N>`, container `jsw-i<N>-postgres`, volume
   `jsw-i<N>_pgdata`, network `jsw-net-i<N>`, home `~/.local/state/jsw/i<N>`.
