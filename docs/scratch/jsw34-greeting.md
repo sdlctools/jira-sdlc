@@ -1,9 +1,9 @@
 # JSW-34 scratch: a greeting
 
-greeting: hello, and welcome
+greeting: hello from jira-sdlc, and welcome
 
 some lines between
 the two hunks
 of this file
 
-farewell: goodbye, see you soon
+farewell: goodbye from jira-sdlc, see you soon
