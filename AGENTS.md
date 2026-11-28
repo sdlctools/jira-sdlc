@@ -131,6 +131,7 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 | Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
 | Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-repos.sh`, `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what |
 | Members' updates | skills' work: rerun the reviewer from the issue's worktree, merge its landing PR, then `./stack update`; by hand: `./stack update`, then `./stack land --push` | `update` runs in the main checkout only: pull, install, migrate, restart what changed. The reviewer (or `land`, for hand-made member changes) records the members' new pointers |
+| Backlog (findings, follow-ups) | `cd jira-sdlc-web/backend/server && ../../venv/bin/python manage.py backlog add --project jira-sdlc-web --title … --by "<session>"` (`list`, `show`, `triage`, `merge`, `reject`, `request make`, …) in the main checkout | JSON on stdout, a refusal on stderr and exit 1; its shape is in `jira-sdlc-web/AGENTS.md` (*The backlog from a session*). Findings go there, not into markdown; planning a request is the Backlog tab's Plan it |
 | Healthcheck | `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/statuscheck.sh --role assigner` from the workspace root | read-only since JST-331; shows the `submodules` strategy and both members |
 
 ## Where to look
