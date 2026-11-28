@@ -52,7 +52,8 @@ change to both members, made in the same issue:
 | `jira.sh --role <role> raw GET <path>` | the Jira sync: JSON on stdout, non-zero exit with a reason on stderr | `jira-sdlc-web/backend/server/core/jira_sync.py` |
 | `jira.sh --role <role> issue view <KEY> --fields …`, `issue comment list <KEY>` | an issue's review screen (JSW-17): the issue's JSON (its ADF description converted to Markdown) and its comments' JSON, where the approval marker is read; exit 3 auth, 4 not found, 5 validation, 6 forbidden | `jira-sdlc-web/backend/server/core/issue_review.py` (`_read`, `approval_of`), `core/adf_markdown.py` |
 | `jira.sh --role <role> issue edit <KEY> [--summary S] [--adf-file F]`, `issue comment add <KEY> --body-file F` | the review's writes, as `JSW_REVIEW_ROLE` (default `assigner`): only the changed fields; the approval comment, first line `Issue approved by <user> at <UTC>` | `jira-sdlc-web/backend/server/core/issue_review.py` (`save_edits`, `approve`) |
-| `statuscheck.sh --role <role>` | the Setup tab's checklist: its markdown table (`check \| status \| detail`, status `OK`/`FAIL`/`WARN`/`INFO`) and the remedies under it | `jira-sdlc-web/backend/server/core/statuscheck.py` |
+| `statuscheck.sh --role <role>` | the Setup tab's checklist: its markdown table (`check \| status \| detail`, status `OK`/`FAIL`/`WARN`/`INFO`) and the remedies under it. Its `credentials` row (JSW-37) is where the project's credentials come from, never a value: `project .jst/ (…)`, or `profile <name> (<file>) · via <how> · owners match (<owners>)`; a FAIL (a partial set, a missing or open profile, an owner mismatch, no credentials) names the profile as `profile '<name>'` or by its file | `jira-sdlc-web/backend/server/core/statuscheck.py` (`credential_source`) |
+| a credential profile, `<config>/jira-sdlc/profiles/<name>.env` (`$XDG_CONFIG_HOME`, else `~/.config`) | the app's write path for shared credentials (JSW-37): the Profiles page and the Setup tab write it `0600` in a `0700` folder, `NAME = value` lines, the seven keys of the credential group and `PROFILE_GITHUB_OWNERS`; a project names it with `JST_CREDENTIALS` in its team file. The plugin's `_jst_config.sh` is its only reader: one source per group, never per key, used only when its owners cover the project's remotes | `jira-sdlc-web/backend/server/core/credential_profiles.py` |
 | `gh.sh` | GitHub calls, per-request `GH_TOKEN` (JST-331): never a `gh auth login` | through statuscheck, and the landing queue's own calls below |
 | `gh.sh pr merge <N> -R <slug> --merge [--match-head-commit <sha>]` | the landing queue (JSW-21): merges a PR with a merge commit; non-zero exit = the landing stops, stderr's first line its reason. Pinned (JSW-33) to the head the approval's run ended on (`Run.heads`), so a push after it is refused by GitHub | `jira-sdlc-web/backend/server/core/landing.py` (`merge`, `land`) |
 | `gh.sh api "repos/<slug>/actions/runs?head_sha=<sha>&per_page=100"`, then `gh.sh api "repos/<slug>/actions/runs/<id>/jobs?per_page=100"` | the row's check before a merge (JSW-28): the PR head's CI, from GitHub Actions. Per workflow its latest run, then each job a row (`name`, `state`, `link`, its run's name as `workflow`), bucketed as `gh pr checks` does (`pass`/`fail`/`pending`/`skipping`/`cancel`: pending until completed, then by conclusion); a run without jobs (a workflow that failed to start) is a row of its own. No runs = no checks; any non-zero exit (a 403 included) or a non-JSON answer is an error, never "0 checks". Needs the PAT's Actions: read. Not `gh.sh pr checks`: it reads check runs, which need a Checks permission a fine-grained PAT can't have | `core/landing.py` (`_checks`, `_ci_rows`) |
@@ -113,9 +114,14 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 - **Run the skills from this checkout of the plugin** when testing a plugin change:
   `claude --plugin-dir jira-sdlc-plugin/plugins/jira-sdlc`. The marketplace install is the
   plugin's default branch, which lags `development`.
-- **Never read `.jst/jira-sdlc-tools.local.env`** (it holds the Jira role tokens and the
-  GitHub PAT); take values from statuscheck's rows, and write it only through the web app's
-  secrets form or by hand.
+- **Never read `.jst/jira-sdlc-tools.local.env` or a credential profile**
+  (`~/.config/jira-sdlc/profiles/`, JSW-37): they hold the Jira role tokens and the GitHub
+  PAT. Take values from statuscheck's rows (`credentials` names the source), and write them
+  only through the web app (the secrets form, Settings → Credential profiles) or by hand.
+  `.claude/settings.json` denies reading the profiles (the Read tool and the usual shell
+  readers); it can't cover every command, so the rule still holds. This workspace names the
+  `sdlctools` profile (`JST_CREDENTIALS` in `.jst/jira-sdlc-tools.env`); while a local env still
+  sets the credential keys, those win.
 - After pulling the workspace, `git submodule update --init` brings each member to the
   commit the workspace records; a member's own work happens on its branches as usual.
 - **Git over SSH.** The members' and the workspace's remotes are private repos in the
