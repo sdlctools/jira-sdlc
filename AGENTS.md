@@ -96,6 +96,17 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 
 ## Working in the workspace
 
+- **Drive the app through `jsw`, never around it.** `jsw.sh --help`
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/`) is the list of what a session can do:
+  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `backlog`, `events`, `merge`.
+  Start a session that will act on the app with `jsw.sh whoami`; if its token has expired (12 h unless the start code
+  asked for more), ask the user for a start code (Settings → Agents) before anything else, never fall back silently.
+  **[`docs/agent-operations.md`](docs/agent-operations.md) maps every operation to its official route** (a verb, an
+  API call, a project command) or, for a gap, the route to use until there is one, with its backlog item; read it
+  before acting by hand. Don't poll the database, answer cards or read runs through `manage.py shell`: it skips every
+  rights check and records only a free-text name. A session that does something by hand says so, and adds the row
+  (and a backlog item for a gap) if it's missing; an issue that adds a verb or an endpoint updates its row. A tip in
+  a handoff or a memory that names a manual route may predate the verb that replaced it: check the map first.
 - **Jira project `JSW`** (`.jst/jira-sdlc-tools.env`) tracks work started here, in either
   member. The jira-sdlc scripts find the project root as the outermost repository with a
   `.jst/`, so from anywhere in this workspace they use this one, not the plugin member's own
@@ -168,6 +179,7 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 | The web UI's design system and its rules | `jira-sdlc-web/frontend/CLAUDE.md`, `frontend/docs/design/README.md`, the gallery at `/dev/design` |
 | The published plugin docs | the site built from `jira-sdlc-plugin/docs/` (URL scheme in `jira-sdlc-plugin/AGENTS.md`) |
 | Following a session from the phone, push notifications when Claude is blocked | `docs/remote-control-mobile.md` |
+| How a session does each operation on the app: the official route, or the one until there is one | `docs/agent-operations.md` |
 
 ## Outside this workspace (read-only references)
 
