@@ -62,9 +62,27 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Add, list, show, triage items | `jsw backlog add\|list\|show\|triage …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
 | Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` | `jsw` | | |
 | Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`, the lead seat) | `jsw` | | |
-| Add an idea / answer an idea's question | `POST projects/<p>/ideas/` (and `PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/withdraw/`: `plan` without the seat), `POST …/ideas/<id>/questions/<n>/answer/` `{answer, relayed: true}` (`answer`: the user's own words, relayed); reads `GET projects/<p>/ideas/`, `GET ideas/questions/` (JSW-52) | `API` | `manage.py backlog idea …` (records a free-text `--by`; `question answer --relayed`); `jsw backlog idea …` lands with JSW-54 | |
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
 | Approve an issue | the review screen (`approve`) | `user` | | |
+
+## Ideas (the stage before the backlog)
+
+The writes are `plan` without the seat, as a triage is (a staff session, or the lead agent holding the lead seat);
+the reads are anyone's. An answer is `answer`'s: an agent sends `relayed: true` (the user's own words). `manage.py
+backlog idea …` is also allowed, and records a free-text `--by`. The API underneath (JSW-52): `projects/<p>/ideas/`
+(`PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/answer/`, `…/withdraw/`) and
+`GET ideas/questions/`.
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| List, show ideas | `jsw backlog idea list [--status S] [--q T]`, `jsw backlog idea show ID` | `jsw` | | |
+| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan`) | `jsw` | | |
+| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan`) | `jsw` | | |
+| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan`; dropped needs a reason) | `jsw` | | |
+| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan`) | `jsw` | | |
+| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan`) | `jsw` | | |
+| The open questions across every idea ("waiting on you") | `jsw backlog idea question list [--status S]` | `jsw` | | |
+| Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
 
 ## Merging, landing, conflicts
 
@@ -132,3 +150,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 ## Changes
 
 - 2026-11-29: written from the hub session's onboarding of conversationjs and its audit of what it did by hand.
+- 2026-11-29: JSW-54, the ideas rows (`jsw backlog idea …`). The card relay row above is about a run's question card
+  and stays a gap. JSW-52's API row (Backlog and planning) is folded into the Ideas section.
