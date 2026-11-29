@@ -35,7 +35,8 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
 | Log in as an agent | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start | `jsw` | | |
-| Make a start code | Settings → Agents (`settings`) | `user` | ask the user; tokens last 12 h unless asked for more (≤ 168) | |
+| Make a start code | Settings → Agents (`settings`) | `user` | ask the user; tokens last 12 h unless asked for more (≤ 168) | 49 |
+| Take or release the lead seat (needed to triage, make, edit or plan a request) | `POST agent/lead-seat/` with the agent's own token | `gap` | none for a session: `jsw` has no verb, and the token is never handled outside `jsw`; the user does those steps on the Backlog tab | 47 |
 | What `jsw` and the app speak | `jsw.sh version` | `jsw` | | |
 
 ## Issues, runs and cards
@@ -59,8 +60,9 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Add, list, show, triage items | `jsw backlog add\|list\|show\|triage …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
-| Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` | `jsw` | | |
+| Add, list, show items | `jsw backlog add\|list\|show …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
+| Triage an item | `jsw backlog triage ID` (`plan` and the lead seat; refused with "the lead seat is the user's" otherwise) | `jsw` | the user triages on the Backlog tab | 47 |
+| Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` (`plan` and the lead seat) | `jsw` | the user, on the Backlog tab | 47 |
 | Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`, the lead seat) | `jsw` | | |
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
 | Approve an issue | the review screen (`approve`) | `user` | | |
@@ -146,9 +148,11 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | Read the stations, their pulls | `GET stations/` | `API` | | |
 | The usage window | `jsw runs cost`, `/jst-status` | `jsw` | | |
 | QA setting, prices, credential profiles, agent sessions | Settings (`settings`) | `user` | | |
+| The instances' UI-check staff user (QA signs in as it) | none yet: Settings → QA "Create", `manage.py qa_user` | `gap` | at the user's ask: in each station's main checkout, add `JSW_UI_CHECK_USER=ui-check` and `JSW_UI_CHECK_PASSWORD=<generated, e.g. secrets.token_urlsafe(24)>` to `jira-sdlc-web/backend/.env.local` with a script that checks the keys are missing, appends them, keeps the file `0600` and never prints the value (never read the file into the chat); then `./stack restart api --instance N` in the worktree so the instance creates the user. It is `is_staff` (every app write), never superuser (nothing checks it), never `admin` (the copy's admin would get this password). Done on the hub and PC2, 2026-11-29 | 53 |
 
 ## Changes
 
 - 2026-11-29: written from the hub session's onboarding of conversationjs and its audit of what it did by hand.
 - 2026-11-29: JSW-54, the ideas rows (`jsw backlog idea …`). The card relay row above is about a run's question card
   and stays a gap. JSW-52's API row (Backlog and planning) is folded into the Ideas section.
+- 2026-11-29: the lead seat (triage and requests need it; no verb to take it, item 47); the UI-check user's workaround (item 53).
