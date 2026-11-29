@@ -65,6 +65,22 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
 | Approve an issue | the review screen (`approve`) | `user` | | |
 
+## Ideas (the stage before the backlog)
+
+The writes are `plan` as a triage is (a staff session, or the lead seat); the reads are anyone's. `manage.py backlog
+idea …` is also allowed, and records a free-text `--by`.
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| List, show ideas | `jsw backlog idea list [--status S] [--q T]`, `jsw backlog idea show ID` | `jsw` | | |
+| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan`) | `jsw` | | |
+| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan`) | `jsw` | | |
+| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan`; dropped needs a reason) | `jsw` | | |
+| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan`) | `jsw` | | |
+| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan`) | `jsw` | | |
+| The open questions across every idea ("waiting on you") | `jsw backlog idea question list [--status S]` | `jsw` | | |
+| Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
+
 ## Merging, landing, conflicts
 
 | Operation | Official route | Status | Until then | Item |
@@ -131,3 +147,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 ## Changes
 
 - 2026-11-29: written from the hub session's onboarding of conversationjs and its audit of what it did by hand.
+- 2026-11-29: JSW-54, the ideas rows (`jsw backlog idea …`). The card relay row above is about a run's question card
+  and stays a gap.
