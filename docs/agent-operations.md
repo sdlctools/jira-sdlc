@@ -34,7 +34,7 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Start the lead conversation | `claude "/jira-sdlc:lead <code>"`: the skill logs in (`jsw.sh login --code`), which binds the lead to that conversation and ends the previous lead (the handover), then shows `whoami`, the state and what waits on the user. A resumed conversation (`claude --resume`, `--continue`) keeps its id and is still the lead: `/jira-sdlc:lead` with no code | `jsw` | | |
+| Start the lead conversation | `claude "/jira-sdlc:lead <code>"`: the skill logs in (`jsw.sh login --code`), which binds the lead to that conversation and ends the previous lead (the handover), then shows `whoami`, the state and what waits on the user. A resumed conversation (`claude --resume`, `--continue`) keeps its id and is still the lead: `/jira-sdlc:lead` with no code | `jsw` | the line the Lead view shows fails ("Unknown command": the installed plugin predates the skill) and carries no instructions. From the workspace root: `claude --plugin-dir jira-sdlc-plugin/plugins/jira-sdlc --append-system-prompt "$(cat docs/lead-instructions.md)" "/jira-sdlc:lead <code>"`; to resume the same lead, the same flags with `--resume` (pick it), then `/jira-sdlc:lead` | 70, 71 |
 | Log in as another agent (a manager) | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start. The token is this conversation's only (a file per app URL and conversation); another conversation logs in with a code of its own | `jsw` | | |
 | Make a start code | the lead's: Settings → Lead, "New lead conversation"; a manager's or a station's: Settings → Agents (`settings`) | `user` | ask the user; a manager's token lasts 12 h unless asked for more (≤ 168), a lead conversation has no expiry | 49 |
 | The lead seat | nothing to take (JSW-55): the live lead conversation shares it with the user, so its triage, requests, plans and ideas' writes go through `jsw` as they are, and the user is never refused. A token that isn't the live lead conversation's is refused `plan` | `jsw` | | 47 (closed) |
@@ -170,3 +170,4 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   `manage.py` route. New rows: the away grant (read from `whoami`), switching it (the user's). Relaying the user's answer
   to a run's card is a verb now (`--relayed`); deciding a permission card and approving an issue are the lead's under
   their away boxes (`ask answer --allow|--deny`, `approve`), the user's otherwise.
+- 2026-11-29: starting the lead until items 70 and 71: `--plugin-dir` and `docs/lead-instructions.md` on the start line.
