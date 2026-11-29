@@ -96,6 +96,15 @@ plugin in `~/.claude/plugins/cache/` lags the member; the app never runs that co
 
 ## Working in the workspace
 
+- **Drive the app through `jsw`, never around it.** `jsw.sh --help`
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/`) is the list of what a session can do:
+  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `backlog`, `events`, `merge`.
+  Start a session that will act on the app with `jsw.sh whoami`; if its token has expired (12 h unless the start code
+  asked for more), ask the user for a start code (Settings → Agents) before anything else, never fall back silently.
+  Don't poll the database, answer cards or read runs through `manage.py shell`: it skips every rights check and
+  records only a free-text name. It stays only for what `jsw` can't do yet (instance stop and wipe, the Jira sync),
+  and a session says so when it uses it. A tip in a handoff or a memory that names a manual route may predate the
+  verb that replaced it: check `jsw.sh --help` first.
 - **Jira project `JSW`** (`.jst/jira-sdlc-tools.env`) tracks work started here, in either
   member. The jira-sdlc scripts find the project root as the outermost repository with a
   `.jst/`, so from anywhere in this workspace they use this one, not the plugin member's own
