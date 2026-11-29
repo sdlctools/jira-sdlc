@@ -69,22 +69,25 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 
 ## Ideas (the stage before the backlog)
 
-The writes are `plan` without the seat, as a triage is (a staff session, or the lead agent holding the lead seat);
-the reads are anyone's. An answer is `answer`'s: an agent sends `relayed: true` (the user's own words). `manage.py
-backlog idea …` is also allowed, and records a free-text `--by`. The API underneath (JSW-52): `projects/<p>/ideas/`
+The writes are `plan`: a staff session needs no seat for them (as a triage), but **an agent needs `plan` and the lead
+seat** (`core.actors.refusal`: `seat=False` frees only a staff session), so a lead session without the seat is refused
+"the lead seat is the user's" (item 47). Until then a session uses `manage.py backlog idea …` (allowed; it records a
+free-text `--by`, the session's label). The reads are anyone's. An answer is `answer`'s, no seat: an agent sends
+`relayed: true` (the user's own words). The API underneath (JSW-52): `projects/<p>/ideas/`
 (`PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/answer/`, `…/withdraw/`) and
 `GET ideas/questions/`.
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
 | List, show ideas | `jsw backlog idea list [--status S] [--q T]`, `jsw backlog idea show ID` | `jsw` | | |
-| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan`) | `jsw` | | |
-| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan`) | `jsw` | | |
-| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan`; dropped needs a reason) | `jsw` | | |
-| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan`) | `jsw` | | |
-| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan`) | `jsw` | | |
+| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
+| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
+| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan` and the lead seat; dropped needs a reason) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
+| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
+| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
 | The open questions across every idea ("waiting on you") | `jsw backlog idea question list [--status S]` | `jsw` | | |
 | Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
+| Amend an answered question (the user refines an answer later) | none: an answer is accepted once (`ideas.answer` refuses a question that isn't open) | `gap` | append, never overwrite, a dated addition that says it was written by hand: `manage.py shell`, `IdeaQuestion.objects.select_for_update().get(idea_id=I, number=N)`, `q.answer = q.answer.rstrip() + addition`, `q.save(update_fields=["answer"])`, `Idea.objects.filter(pk=I).update(updated=timezone.now())`, in one transaction. No event is emitted. Idea 1's question 3, 2026-11-29 | 62 |
 
 ## Merging, landing, conflicts
 
@@ -148,7 +151,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | Read the stations, their pulls | `GET stations/` | `API` | | |
 | The usage window | `jsw runs cost`, `/jst-status` | `jsw` | | |
 | QA setting, prices, credential profiles, agent sessions | Settings (`settings`) | `user` | | |
-| The instances' UI-check staff user (QA signs in as it) | none yet: Settings → QA "Create", `manage.py qa_user` | `gap` | at the user's ask: in each station's main checkout, add `JSW_UI_CHECK_USER=ui-check` and `JSW_UI_CHECK_PASSWORD=<generated, e.g. secrets.token_urlsafe(24)>` to `jira-sdlc-web/backend/.env.local` with a script that checks the keys are missing, appends them, keeps the file `0600` and never prints the value (never read the file into the chat); then `./stack restart api --instance N` in the worktree so the instance creates the user. It is `is_staff` (every app write), never superuser (nothing checks it), never `admin` (the copy's admin would get this password). Done on the hub and PC2, 2026-11-29 | 53 |
+| The instances' UI-check staff user (QA signs in as it) | none yet: Settings → QA "Create", `manage.py qa_user` | `gap` | at the user's ask: in each station's main checkout, add `JSW_UI_CHECK_USER=ui-check` and `JSW_UI_CHECK_PASSWORD=<generated, e.g. secrets.token_urlsafe(24)>` to `jira-sdlc-web/backend/.env.local` with a script that checks the keys are missing, appends them, keeps the file `0600` and never prints the value (never read the file into the chat); then `./stack start --instance N` in the worktree, which creates the user (its step "Create the UI-check staff user"; a later start keeps the instance's database). `./stack restart api` doesn't. It is `is_staff` (every app write), never superuser (nothing checks it), never `admin` (the copy's admin would get this password). Done on the hub and PC2, 2026-11-29 | 53 |
 
 ## Changes
 
@@ -156,3 +159,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-11-29: JSW-54, the ideas rows (`jsw backlog idea …`). The card relay row above is about a run's question card
   and stays a gap. JSW-52's API row (Backlog and planning) is folded into the Ideas section.
 - 2026-11-29: the lead seat (triage and requests need it; no verb to take it, item 47); the UI-check user's workaround (item 53).
+- 2026-11-29: the ideas' writes need the lead seat for an agent (the section said otherwise), `manage.py backlog idea`
+  until then; amending an answer (a gap, item 62); the UI-check user is created by `./stack start`, not `restart api`.
