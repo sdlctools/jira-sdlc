@@ -34,9 +34,13 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Log in as an agent | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start | `jsw` | | |
-| Make a start code | Settings → Agents (`settings`) | `user` | ask the user; tokens last 12 h unless asked for more (≤ 168) | 49 |
-| Take or release the lead seat (needed to triage, make, edit or plan a request) | `POST agent/lead-seat/` with the agent's own token | `gap` | none for a session: `jsw` has no verb, and the token is never handled outside `jsw`; the user does those steps on the Backlog tab | 47 |
+| Start the lead conversation | `claude "/jira-sdlc:lead <code>"`: the skill logs in (`jsw.sh login --code`), which binds the lead to that conversation and ends the previous lead (the handover), then shows `whoami`, the state and what waits on the user. A resumed conversation (`claude --resume`, `--continue`) keeps its id and is still the lead: `/jira-sdlc:lead` with no code | `jsw` | | |
+| Log in as another agent (a manager) | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start. The token is this conversation's only (a file per app URL and conversation); another conversation logs in with a code of its own | `jsw` | | |
+| Make a start code | the lead's: Settings → Lead, "New lead conversation"; a manager's or a station's: Settings → Agents (`settings`) | `user` | ask the user; a manager's token lasts 12 h unless asked for more (≤ 168), a lead conversation has no expiry | 49 |
+| The lead seat | nothing to take (JSW-55): the live lead conversation shares it with the user, so its triage, requests, plans and ideas' writes go through `jsw` as they are, and the user is never refused. A token that isn't the live lead conversation's is refused `plan` | `jsw` | | 47 (closed) |
+| Read the away grant (what the user lets the lead do in their place) | `jsw.sh whoami` → `session.away`: `on`, `until`, `ended`, `boxes`, and `in_force`, the boxes usable now (`merge`, `done`, `wipe`, `approve`, `answer`, `permission`). Before each action a box gates, every time: never from memory, a handoff or what the user said earlier | `jsw` | | |
+| Switch away mode, tick its boxes, set its end | Settings → Lead (`settings`) | `user` | | |
+| Revoke a lead conversation or an agent session | Settings → Lead, Settings → Agents (`settings`) | `user` | | |
 | What `jsw` and the app speak | `jsw.sh version` | `jsw` | | |
 
 ## Issues, runs and cards
@@ -51,9 +55,9 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Cancel a run | `POST projects/<p>/runs/<id>/cancel/` (`run`) | `API` | | |
 | Wait until a run asks, ends or changes | `jsw wait RUN… --until ask\|end\|change` | `jsw` | never poll the database | |
 | A run's outcome, report, PRs, cost | `jsw run show RUN`, `jsw runs cost RUN…` | `jsw` | | |
-| Answer a question card (as the agent) | `jsw ask answer ASK --option LABEL…` / `--recommended` | `jsw` | | |
-| Relay the user's own answer to a card | none: `jsw ask answer` records the agent | `gap` | `asks.answer_question(ask, by="admin (relayed by …)", answers=[{"id": "q1", "pick": [label]}])` (pick is a list) | |
-| Decide a permission card | the card, by the user (`permission`) | `user` | give a verdict and ask | |
+| Answer a question card (as the agent) | `jsw ask answer ASK --option LABEL…` / `--recommended` (`answer`; the lead only under away mode's "Answer question cards" box, an assigner's card always: it is `plan`) | `jsw` | | |
+| Relay the user's own answer to a card | `jsw ask answer ASK --option LABEL… --relayed` (`answer`, no away box): recorded as the user's, `admin (relayed by lead-3)` | `jsw` | | |
+| Decide a permission card | the card, by the user (`permission`); the lead under away mode's "Answer permission cards" box: `jsw ask answer ASK --allow\|--deny [--note T]`, that call only, never a rule for the run or the project | `user` | give a verdict and ask | |
 | Events, the outbox | `jsw events [--after N] [--types T] …` | `jsw` | | |
 
 ## Backlog and planning
@@ -61,18 +65,18 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
 | Add, list, show items | `jsw backlog add\|list\|show …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
-| Triage an item | `jsw backlog triage ID` (`plan` and the lead seat; refused with "the lead seat is the user's" otherwise) | `jsw` | the user triages on the Backlog tab | 47 |
-| Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` (`plan` and the lead seat) | `jsw` | the user, on the Backlog tab | 47 |
-| Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`, the lead seat) | `jsw` | | |
+| Triage an item | `jsw backlog triage ID` (`plan`: the lead conversation) | `jsw` | | |
+| Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` (`plan`: the lead conversation) | `jsw` | | |
+| Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`: the lead conversation) | `jsw` | | |
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
-| Approve an issue | the review screen (`approve`) | `user` | | |
+| Approve an issue | the review screen (`approve`); the lead under away mode's "Approve an issue" box: `jsw approve KEY` | `user` | | |
 
 ## Ideas (the stage before the backlog)
 
-The writes are `plan`: a staff session needs no seat for them (as a triage), but **an agent needs `plan` and the lead
-seat** (`core.actors.refusal`: `seat=False` frees only a staff session), so a lead session without the seat is refused
-"the lead seat is the user's" (item 47). Until then a session uses `manage.py backlog idea …` (allowed; it records a
-free-text `--by`, the session's label). The reads are anyone's. An answer is `answer`'s, no seat: an agent sends
+The writes are `plan`: a staff session's, or **the live lead conversation's, with no seat to take** (JSW-55,
+`core.actors`): each is recorded under its author's name (`lead-3 for admin`). Another session (a manager, a run) is
+refused them and leaves them to the lead or the user; `manage.py backlog idea …` is no longer a route for the lead
+(it checks no rights and records a free-text `--by`). The reads are anyone's. An answer is `answer`'s: an agent sends
 `relayed: true` (the user's own words). The API underneath (JSW-52): `projects/<p>/ideas/`
 (`PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/answer/`, `…/withdraw/`) and
 `GET ideas/questions/`.
@@ -80,11 +84,11 @@ free-text `--by`, the session's label). The reads are anyone's. An answer is `an
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
 | List, show ideas | `jsw backlog idea list [--status S] [--q T]`, `jsw backlog idea show ID` | `jsw` | | |
-| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
-| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
-| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan` and the lead seat; dropped needs a reason) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
-| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
-| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan` and the lead seat) | `jsw` | without the seat: `manage.py backlog idea …` with `--by <label>` | 47 |
+| Add an idea (the user's words, a design body) | `jsw backlog idea add --title T [--words-file F] [--body-file F] …` (`plan`: the lead conversation) | `jsw` | | |
+| Edit an idea, its refs and links | `jsw backlog idea edit ID …` (`plan`: the lead conversation) | `jsw` | | |
+| Explore, shape, park or drop an idea | `jsw backlog idea status ID S [--reason R]` (`plan`: the lead conversation; dropped needs a reason) | `jsw` | | |
+| Promote an idea into backlog items | `jsw backlog idea promote ID (--item T… \| --item-file F)` (`plan`: the lead conversation) | `jsw` | | |
+| Ask or withdraw a question on an idea | `jsw backlog idea question add\|withdraw …` (`plan`: the lead conversation) | `jsw` | | |
 | The open questions across every idea ("waiting on you") | `jsw backlog idea question list [--status S]` | `jsw` | | |
 | Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
 | Amend an answered question (the user refines an answer later) | none: an answer is accepted once (`ideas.answer` refuses a question that isn't open) | `gap` | append, never overwrite, a dated addition that says it was written by hand: `manage.py shell`, `IdeaQuestion.objects.select_for_update().get(idea_id=I, number=N)`, `q.answer = q.answer.rstrip() + addition`, `q.save(update_fields=["answer"])`, `Idea.objects.filter(pk=I).update(updated=timezone.now())`, in one transaction. No event is emitted. Idea 1's question 3, 2026-11-29 | 62 |
@@ -93,14 +97,14 @@ free-text `--by`, the session's label). The reads are anyone's. An answer is `an
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Merge by the project's policy | `jsw merge KEY` (`merge`) | `jsw` | | |
+| Merge by the project's policy | `jsw merge KEY` (`merge`; the lead only under away mode's "Merge by policy" box; then the project's setting and its conditions decide) | `jsw` | | |
 | The Merge button, cancel a landing | the issue's Landing tab (`land`) | `user` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
 | Re-check conflicts (the card's Refresh) | `POST projects/<p>/instances/<id>/conflicts/refresh/` (`sync`) | `API` | `conflicts.refresh(instance)` | |
 | Let the agent resolve a conflict | `POST projects/<p>/instances/<id>/resolution/` (`run`) | `API` | | |
 | Resolve a conflict by hand, the merge screen | the merge screen (`merge-screen`) | `user` | | |
 | Set or clear a grant | the issue's grants (`grant`) | `user` | | |
-| Move an issue to Done | Jira, by the user; or a per-issue `done` grant (`GRANTED`) | `user` | | |
+| Move an issue to Done | Jira, by the user; an agent with the user's per-issue `done` grant (`GRANTED`), or the lead under away mode's "Done" box: `jira.sh --role R issue transition KEY --to <Done>`, after reading the box in `whoami` (the app has no endpoint for it, so nothing but that read checks it) | `user` | | |
 | Update the stations after a landing | `./stack update` in each main checkout, no run live (PC2: `ssh pc2 'bash -lc "…"'`) | `cmd` | | |
 
 ## Instances
@@ -110,7 +114,7 @@ free-text `--by`, the session's label). The reads are anyone's. An answer is `an
 | Read an instance, its N, its owner | `cmd`: `instance.sh lookup --checkout W --conf C`; the Instances tab | `cmd` | | |
 | Refresh the instances | `POST projects/<p>/instances/` (`sync`) | `API` | | |
 | Start, stop, tear down | `POST projects/<p>/instances/<id>/ops/` `{action}` (`command`) | `API` | `instance_ops.queue_op(row, "stop", by=…)` | 40 |
-| Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command` and a per-issue `wipe` grant | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
+| Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command`, and a per-issue `wipe` grant or, for the lead, away mode's "Wipe" box | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
 | Remove a setup run's leftover worktree | none | `gap` | check clean, pushed, merged, no claim; `git worktree remove`, `git branch -d` | 45 |
 
 ## Jira
@@ -150,7 +154,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | Check a station | `POST stations/<id>/check/` (`sync`) | `API` | | |
 | Read the stations, their pulls | `GET stations/` | `API` | | |
 | The usage window | `jsw runs cost`, `/jst-status` | `jsw` | | |
-| QA setting, prices, credential profiles, agent sessions | Settings (`settings`) | `user` | | |
+| QA setting, prices, credential profiles, agent sessions, lead conversations, away mode | Settings (`settings`) | `user` | | |
 | The instances' UI-check staff user (QA signs in as it) | none yet: Settings → QA "Create", `manage.py qa_user` | `gap` | at the user's ask: in each station's main checkout, add `JSW_UI_CHECK_USER=ui-check` and `JSW_UI_CHECK_PASSWORD=<generated, e.g. secrets.token_urlsafe(24)>` to `jira-sdlc-web/backend/.env.local` with a script that checks the keys are missing, appends them, keeps the file `0600` and never prints the value (never read the file into the chat); then `./stack start --instance N` in the worktree, which creates the user (its step "Create the UI-check staff user"; a later start keeps the instance's database). `./stack restart api` doesn't. It is `is_staff` (every app write), never superuser (nothing checks it), never `admin` (the copy's admin would get this password). Done on the hub and PC2, 2026-11-29 | 53 |
 
 ## Changes
@@ -161,3 +165,8 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-11-29: the lead seat (triage and requests need it; no verb to take it, item 47); the UI-check user's workaround (item 53).
 - 2026-11-29: the ideas' writes need the lead seat for an agent (the section said otherwise), `manage.py backlog idea`
   until then; amending an answer (a gap, item 62); the UI-check user is created by `./stack start`, not `restart api`.
+- 2026-11-29: JSW-55, lead conversations. The lead is one conversation, started with `/jira-sdlc:lead <code>` and bound
+  to its id; it shares the seat, so the seat row closes (item 47) and the triage, request and idea rows lose their
+  `manage.py` route. New rows: the away grant (read from `whoami`), switching it (the user's). Relaying the user's answer
+  to a run's card is a verb now (`--relayed`); deciding a permission card and approving an issue are the lead's under
+  their away boxes (`ask answer --allow|--deny`, `approve`), the user's otherwise.
