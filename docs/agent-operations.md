@@ -67,8 +67,11 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 
 ## Ideas (the stage before the backlog)
 
-The writes are `plan` as a triage is (a staff session, or the lead seat); the reads are anyone's. `manage.py backlog
-idea …` is also allowed, and records a free-text `--by`.
+The writes are `plan` without the seat, as a triage is (a staff session, or the lead agent holding the lead seat);
+the reads are anyone's. An answer is `answer`'s: an agent sends `relayed: true` (the user's own words). `manage.py
+backlog idea …` is also allowed, and records a free-text `--by`. The API underneath (JSW-52): `projects/<p>/ideas/`
+(`PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/answer/`, `…/withdraw/`) and
+`GET ideas/questions/`.
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
@@ -148,4 +151,4 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 
 - 2026-11-29: written from the hub session's onboarding of conversationjs and its audit of what it did by hand.
 - 2026-11-29: JSW-54, the ideas rows (`jsw backlog idea …`). The card relay row above is about a run's question card
-  and stays a gap.
+  and stays a gap. JSW-52's API row (Backlog and planning) is folded into the Ideas section.
