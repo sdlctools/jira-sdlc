@@ -62,6 +62,7 @@ AGENTS.md's contract table is the truth for what the app parses. This file is th
 | Add, list, show, triage items | `jsw backlog add\|list\|show\|triage …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
 | Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` | `jsw` | | |
 | Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`, the lead seat) | `jsw` | | |
+| Add an idea / answer an idea's question | `POST projects/<p>/ideas/` (and `PATCH …/ideas/<id>/`, `…/status/`, `…/promote/`, `…/questions/`, `…/questions/<n>/withdraw/`: `plan` without the seat), `POST …/ideas/<id>/questions/<n>/answer/` `{answer, relayed: true}` (`answer`: the user's own words, relayed); reads `GET projects/<p>/ideas/`, `GET ideas/questions/` (JSW-52) | `API` | `manage.py backlog idea …` (records a free-text `--by`; `question answer --relayed`); `jsw backlog idea …` lands with JSW-54 | |
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
 | Approve an issue | the review screen (`approve`) | `user` | | |
 
