@@ -6,7 +6,9 @@ serves the agent-first rule: everything a session does goes through an interface
 as the agent's, and every operation that doesn't yet is a known gap with a backlog item, not a private workaround.
 
 `jsw.sh --help` (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/jsw.sh`) is the truth for the verbs;
-AGENTS.md's contract table is the truth for what the app parses. This file is the index between them.
+the plugin's contract files (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/contracts/`) are the truth for what the
+app parses of the plugin, and `jira-api-reference.md` §14 (*The app's side, call by call*) for what the app answers.
+This file is the index between them.
 
 ## How to keep it
 

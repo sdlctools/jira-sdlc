@@ -1,0 +1,87 @@
+# Contracts (JSW-60): the members' contract, checked where the workspace records which commits go together. A PR
+# into development (the reviewer's landing PR, which moves the member pointers) runs the web app's contract tests
+# against the plugin at the commit the PR records, so a pointer move that breaks a contract fails here, before it
+# merges. A merge by policy reads this job like the members' CI (jira-sdlc-web core/landing.py, landing_ci).
+#
+# The contract files are the plugin's (jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/contracts/, a README there
+# says the format): the plugin's own CI checks its scripts against them (scripts/check-contracts.sh, no secrets), the
+# web app's CI parses them at its pin (JSW_PLUGIN_REF), and this job runs both sides at the recorded pair.
+#
+# The secret: jira-sdlc-web is private, so reading it takes JSW_WEB_READ_TOKEN, a secret of sdlctools/jira-sdlc
+# only (never of a member: the plugin is public and stays without secrets). A fine-grained PAT with Contents: read
+# on sdlctools/jira-sdlc-web and nothing else. Without it the job fails, saying so: never a silent skip.
+#
+# Versions and action pins are jira-sdlc-web's CI's (.github/workflows/ci.yml there): bump them together.
+name: Contracts
+
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development]
+
+concurrency:
+  group: contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+  UV_VERSION: "0.13.7"
+
+jobs:
+  contracts:
+    name: contracts (both members at the recorded commits)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: The secret that reads jira-sdlc-web
+        env:
+          WEB_TOKEN: ${{ secrets.JSW_WEB_READ_TOKEN }}
+        run: |
+          if [ -z "$WEB_TOKEN" ]; then
+            echo "::error::JSW_WEB_READ_TOKEN isn't set on sdlctools/jira-sdlc: a fine-grained PAT with Contents: read on sdlctools/jira-sdlc-web only (Settings → Secrets and variables → Actions). Without it the web app's contract tests can't run, so this job fails rather than skip."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The members at the commits this PR records
+        env:
+          WEB_TOKEN: ${{ secrets.JSW_WEB_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Fetched by URL, never as a remote: the token stays out of any git config (and Actions masks it in logs).
+          member() { # member <path> <url> — fetch the commit the workspace records for <path> into <path>
+            local sha
+            sha=$(git ls-tree HEAD "$1" | awk '$2 == "commit" { print $3 }')
+            [ -n "$sha" ] || { echo "::error::no gitlink recorded for $1"; exit 1; }
+            rm -rf "$1"; git init -q "$1"
+            git -C "$1" fetch -q --depth 1 "$2" "$sha" || { echo "::error::$1: can't fetch $sha (pushed to its origin?)"; exit 1; }
+            git -C "$1" checkout -q FETCH_HEAD
+            echo "$1 at $sha"
+          }
+          member jira-sdlc-plugin https://github.com/sdlctools/jira-sdlc-tools.git
+          member jira-sdlc-web "https://x-access-token:${WEB_TOKEN}@github.com/sdlctools/jira-sdlc-web.git"
+      - name: The plugin's side (scripts/check-contracts.sh, its own checks only)
+        run: bash jira-sdlc-plugin/scripts/check-contracts.sh --no-delegate
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: |
+            jira-sdlc-web/backend/requirements.txt
+            jira-sdlc-web/pipeline/requirements.txt
+      - name: The web app's venv
+        working-directory: jira-sdlc-web
+        run: |
+          uv venv --python "$PYTHON_VERSION" venv
+          uv pip install --python venv/bin/python -r backend/requirements.txt -r pipeline/requirements.txt
+      - name: The web app's side (core/tests/test_contracts.py, at the recorded plugin)
+        working-directory: jira-sdlc-web/backend/server
+        env:
+          JSW_NO_SKIPS: "1"  # a skipped test fails the run
+        run: |
+          JSW_PLUGIN_ROOT="$GITHUB_WORKSPACE/jira-sdlc-plugin/plugins/jira-sdlc" ../../venv/bin/pytest -rs core/tests/test_contracts.py
