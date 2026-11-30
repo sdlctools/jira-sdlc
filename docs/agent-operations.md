@@ -104,6 +104,22 @@ refused them and leaves them to the lead or the user; `manage.py backlog idea โ€
 | Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
 | Amend an answered question (the user refines an answer later) | none: an answer is accepted once (`ideas.answer` refuses a question that isn't open) | `gap` | append, never overwrite, a dated addition that says it was written by hand: `manage.py shell`, `IdeaQuestion.objects.select_for_update().get(idea_id=I, number=N)`, `q.answer = q.answer.rstrip() + addition`, `q.save(update_fields=["answer"])`, `Idea.objects.filter(pk=I).update(updated=timezone.now())`, in one transaction. No event is emitted. Idea 1's question 3, 2026-11-29 | 62 |
 
+## Jobs (JSW-62)
+
+A project's job: a skill run as a manager in steps and its agents, all app runs (`jira-api-reference.md` ยง14). The
+first real one is architecture review 02; the skill uses these verbs instead of sub-agents.
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| Start a job the app drives | the project's Jobs tab, New job (staff); or `jsw job start --project P --skill S [--args T] [--title T] [--drive fresh\|continue] [--team NAME]` (`run`) | `jsw` | | |
+| Run a job from this conversation (terminal) | `jsw job start --project P --skill S --drive terminal`, then the skill's steps through `jsw job plan --propose F`, show the plan in chat, `jsw job plan --run [--edits F]` once the user agrees, `jsw job agent start --node ID` per node, `jsw job wait --until agents`, `jsw job report F`. This conversation's own jsw session drives it | `jsw` | | |
+| Read a job, its plan, its nodes' runs, its report | `jsw job show JOB`, `jsw job list --project P`; a node's run in full: `jsw run show RUN` | `jsw` | | |
+| Answer an app job's plan card | the job page (staff): merge, drop, add, Run, or Revise with a note; the lead relays the user's answer: `jsw job plan JOB --run [--edits F]` / `--revise --note T` (`plan`) | `user` | | |
+| Wait on a job | `jsw job wait JOB --until plan\|agents\|end\|change` (a stopped, done or cancelled job ends every wait) | `jsw` | never poll the database | |
+| Carry a stopped job on, or cancel it | `jsw job retry JOB`, `jsw job cancel JOB` (`run`; a terminal job's: its driver); the job page's Retry and Cancel | `jsw` | | |
+| Hand a terminal job to the app | the job page's Take over, once that conversation has gone quiet (`settings`: the user's) | `user` | | |
+| A job's manager run's own calls | `jsw` with the run's `JSW_TOKEN` and `JSW_JOB` (set by the app): only its job's verb of its step, from its own session | `jsw` | | |
+
 ## Merging, landing, conflicts
 
 | Operation | Official route | Status | Until then | Item |
