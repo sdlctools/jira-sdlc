@@ -73,8 +73,12 @@ This file is the index between them.
 | -- | -- | -- | -- | -- |
 | Add, list, show items | `jsw backlog add\|list\|show …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
 | Triage an item | `jsw backlog triage ID` (`plan`: the lead conversation) | `jsw` | | |
+| Edit an item (its text, refs, urgency) | none yet: `jsw backlog edit ID …` to come | `gap` | `manage.py backlog edit ID --what-file F --by "<session>"`; say so in the reply | 93 |
+| Merge, reject, reopen an item | none yet: `jsw backlog merge\|reject\|reopen …` to come | `gap` | `manage.py backlog merge ID --into ID --by "<session>"` (`reject`, `reopen` alike); say so in the reply | 96 |
 | Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` (`plan`: the lead conversation) | `jsw` | | |
-| Plan a request (the assigner) | `jsw backlog request plan ID` (`plan`: the lead conversation) | `jsw` | | |
+| This station's teams (each role's profile, the default, the built-in) | `jsw teams` (`GET teams/`, anyone) | `jsw` | | |
+| Plan a request (the assigner) | `jsw backlog request plan ID [--team NAME] [--profile NAME]` (`plan`: the lead conversation). The lead lists `jsw teams` and asks the user "which team?" first, naming each team's four profiles; it never picks one. Without `--team`, the station's default team; `--profile` is the assigner run's own | `jsw` | | |
+| Change a planned request's team | `jsw backlog request team ID NAME` (`plan`): its runs not yet queued take the new team; a queued or running run keeps its profile | `jsw` | | |
 | Edit an issue on its review screen | `PATCH projects/<p>/issues/<KEY>/review/` (`plan`) | `API` | | |
 | Approve an issue | the review screen (`approve`); the lead under away mode's "Approve an issue" box: `jsw approve KEY` | `user` | | |
 
@@ -149,7 +153,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | WORKTREES_DIR (and its folder) | the secrets form | `gap` | `mkdir -p`; the user writes the key | 40 |
 | Workflow trial | `POST …/setup/actions/` `{kind: "workflow_trial"}` | `gap` | the Stack tab | 40 |
 | Survey and stack runs, their cards | `POST …/setup/runs/` `{kind}` | `gap` | the Stack tab; cards relayed as above | 40 |
-| Worker profile defaults | `PUT projects/<p>/profiles/` | `gap` | the Workers tab | 40 |
+| Teams: make, edit, the station's default (JSW-61; replaced the per-project worker profile defaults) | Settings → Teams (`settings`) | `user` | | |
 | Tool rules (what runs may use without asking) | `POST projects/<p>/tool-rules/` | `user` | | |
 | Commit the new `.jst/` | none | `gap` | the user decides: a PR, or straight to the base | 39 |
 
@@ -185,3 +189,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-11-30: JSW-59. The lead's start line carries the predecessor's brief, not its recap, and the Lead view makes no
   code while the predecessor has none (its `/jira-sdlc:handover`, a late one, or starting without it). The brief has a
   budget (8,000 characters). New row: reading a brief alone (`jsw lead brief`); the recap is on demand only.
+- 2026-11-30: JSW-61, teams: `jsw teams`, `request plan --team`, `request team`; the worker profile defaults row goes
+  (Settings → Teams, the user's). Editing an item, and merging, rejecting or reopening one, are gaps (items 93, 96).
