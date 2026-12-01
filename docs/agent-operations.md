@@ -105,6 +105,21 @@ refused them and leaves them to the lead or the user; `manage.py backlog idea �
 | Relay the user's answer to an idea's question | `jsw backlog idea question answer ID N (--answer A \| --answer-file F) --relayed` (`answer`) | `jsw` | | |
 | Amend an answered question (the user refines an answer later) | none: an answer is accepted once (`ideas.answer` refuses a question that isn't open) | `gap` | append, never overwrite, a dated addition that says it was written by hand: `manage.py shell`, `IdeaQuestion.objects.select_for_update().get(idea_id=I, number=N)`, `q.answer = q.answer.rstrip() + addition`, `q.save(update_fields=["answer"])`, `Idea.objects.filter(pk=I).update(updated=timezone.now())`, in one transaction. No event is emitted. Idea 1's question 3, 2026-11-29 | 62 |
 
+## Epics (JSW-76)
+
+An epic is a Jira Epic holding a whole topic: its issues and stories are its children in Jira; the app links the rest
+of the topic to it (ideas, backlog items, requests, jobs, refs) and counts what is done and what is left. Writes are
+`plan` (the lead conversation, or the user on the Epics tab and the epic's page). The API underneath:
+`projects/<p>/epics/`, `epics/<KEY>/` (`…/jira/`, `…/links/`).
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| List a project's epics, with done and left | `jsw epic list --project P` | `jsw` | | |
+| Read an epic: each kind with its state, done and left | `jsw epic show KEY` (its description as Jira holds it: the epic's page, read live) | `jsw` | | |
+| Make a new epic | `jsw epic add --project P --summary S [--description-file F]` (`plan`): made in Jira by the app, as the assigner | `jsw` | | |
+| Link or unlink an idea, item, request, job or ref | `jsw epic link\|unlink KEY KIND TARGET` (`plan`); or the epic's page, or the thing's own page | `jsw` | | |
+| File an issue or a story under an epic | a request on the epic (its assigner gets `Epic: <KEY>`); an existing one: `cmd`: `jira.sh --role assigner issue edit KEY --parent EPIC` (`--no-parent` takes it off) | `cmd` | | |
+
 ## Jobs (JSW-62, JSW-63)
 
 A project's job: a kind's skill, or a prompt, run as a manager in steps and its agents, all app runs
