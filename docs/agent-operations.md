@@ -57,7 +57,8 @@ This file is the index between them.
 | Issues in flight, what waits on whom | `jsw status [--project P]`; across stations `/jst-status` (local prototype) | `jsw` | | 15 |
 | An issue's whole picture | `jsw issue KEY` | `jsw` | | |
 | Start an executor or reviewer run | `jsw run executor\|reviewer KEY [--note F] [--profile N]` | `jsw` | | |
-| Revise a run, or resume its session after a usage-limit stop | `jsw run … KEY --revise --note F`; `POST projects/<p>/runs/<id>/resume/` | `jsw` | | |
+| Revise a run | `jsw run … KEY --revise --note F` | `jsw` | | |
+| Resume a run's session after a usage-limit stop | `jsw run resume RUN` (after the reset; refused when its resume is queued already) or `jsw run resume RUN --now` (at once: the user's word that the usage window is open, so every run of the station waiting for it goes too; a stop after it brings the hold back), a job's run too (`run`: staff, the lead; JSW-65); the run's limit notice: Resume after the reset, Resume now | `jsw` | | 108, 128 |
 | Start a QA run by hand | `POST projects/<p>/instances/<id>/runs/` `{kind: "qa", note}`, the note's lines `plan=…`, `evidence=…` (`run`) | `API` | the issue's QA button (as the user) | |
 | Cancel a run | `POST projects/<p>/runs/<id>/cancel/` (`run`) | `API` | | |
 | Wait until a run asks, ends or changes | `jsw wait RUN… --until ask\|end\|change` | `jsw` | never poll the database | |
@@ -121,6 +122,7 @@ the skill uses these verbs instead of sub-agents.
 | Answer an app job's plan card | the job page (staff): merge, drop, add, Run, or Revise with a note; the lead relays the user's answer: `jsw job plan JOB --run [--edits F]` / `--revise --note T` (`plan`) | `user` | | |
 | Wait on a job | `jsw job wait JOB --until plan\|agents\|end\|change` (a stopped, done or cancelled job ends every wait) | `jsw` | never poll the database | |
 | Carry a stopped job on, or cancel it | `jsw job retry JOB`, `jsw job cancel JOB` (`run`; a terminal job's: its driver); the job page's Retry and Cancel | `jsw` | | |
+| Resume a job paused on the usage limit now | `jsw job resume JOB` (`run`: staff, the lead; a terminal job's: its driver): the user's word that the window is open; its held nodes go now, a limit-stopped node's session resumes (JSW-65); the job page's and its row's Resume now | `jsw` | | 108, 128 |
 | Hand a terminal job to the app | the job page's Take over, once that conversation has gone quiet (`settings`: the user's) | `user` | | |
 | A job's manager run's own calls | `jsw` with the run's `JSW_TOKEN` and `JSW_JOB` (set by the app): only its job's verb of its step, from its own session | `jsw` | | |
 
@@ -211,3 +213,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   budget (8,000 characters). New row: reading a brief alone (`jsw lead brief`); the recap is on demand only.
 - 2026-11-30: JSW-61, teams: `jsw teams`, `request plan --team`, `request team`; the worker profile defaults row goes
   (Settings → Teams, the user's). Editing an item, and merging, rejecting or reopening one, are gaps (items 93, 96).
+- 2026-12-01: JSW-65, resume now: `jsw run resume RUN [--now]` replaces the resume row's API-only route (items 108,
+  128), and `jsw job resume JOB` resumes a paused job now.
