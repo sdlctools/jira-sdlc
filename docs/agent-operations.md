@@ -137,6 +137,9 @@ the skill uses these verbs instead of sub-agents.
 | Start a ready feature of a story | `jsw story KEY start FEATURE` (`run`): its branch and worktree from the story's branch, its executor in its own instance. Or the story page's Start; automatic under the `start-features` grant (the user's) | `jsw` | | |
 | Land a story into development | `jsw merge STORY` (the `land-story` scope: `merge`, and the lead only under away mode's "Land a story" box; then the project's setting and its conditions decide). The story page's "Land into development" is the user's | `jsw` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
+| Read a story's state, its features' readiness (JSW-72) | `cmd`: `repos.sh plan STORY --role <r>` (the skills'); a session acting on the app reads it with `jsw story KEY`, above | `cmd` | | |
+| Cut a story's ready feature, its branch, or its worktree once every feature merged (JSW-72) | `cmd`: `repos.sh cut KEY --role <r>` (the reviewer runs it as features land); a session starts a ready feature with `jsw story KEY start FEATURE`, above | `cmd` | | |
+| Add or remove a story's "depends on" edge (JSW-72) | `cmd`: `jira.sh --role assigner issue link add\|remove B --blocked-by A` (the assigner's, while it plans the story); once the story is in the app, `jsw story KEY depends`, above | `cmd` | | |
 | Re-check conflicts (the card's Refresh) | `POST projects/<p>/instances/<id>/conflicts/refresh/` (`sync`) | `API` | `conflicts.refresh(instance)` | |
 | Let the agent resolve a conflict | `POST projects/<p>/instances/<id>/resolution/` (`run`) | `API` | | |
 | Resolve a conflict by hand, the merge screen | the merge screen (`merge-screen`) | `user` | | |

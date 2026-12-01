@@ -76,9 +76,13 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
   `.jst/`, so from anywhere in this workspace they use this one, not the plugin member's own
   `.jst/` (`JST`, which still applies when the plugin repo is worked on by itself, and holds
   the plugin's history).
-- **The skills support members on single-step planned work** (JST-322): the assigner cuts
-  the issue branch in each member an issue touches, and the reviewer lands them. Multistep
-  and hotfix runs with members aren't supported yet.
+- **The skills support members on planned work, single issues and stories** (JST-322,
+  JSW-72): the assigner cuts the issue branch in each member an issue touches, and the
+  reviewer lands them. A story's branch is cut in the workspace and each member it touches;
+  its features are cut from it once `repos.sh plan` says they're ready (`repos.sh cut`), land
+  into it, and the story lands into `development` once
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories.md`). Hotfix runs with members
+  aren't supported yet.
 - **One PR per change, based on `development`: never stack PRs.** When one change builds on
   another, open the second PR after the first merges, from a branch cut from the new
   `development`. A PR based on another PR's branch lands there if it is merged before GitHub
