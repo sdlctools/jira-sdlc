@@ -45,7 +45,7 @@ This file is the index between them.
 | Log in as another agent (a manager) | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start. The token is this conversation's only (a file per app URL and conversation); another conversation logs in with a code of its own | `jsw` | | |
 | Make a start code | the lead's: Settings → Lead, "New lead conversation"; a manager's or a station's: Settings → Agents (`settings`) | `user` | ask the user; a manager's token lasts 12 h unless asked for more (≤ 168), a lead conversation has no expiry | 49 |
 | The lead seat | nothing to take (JSW-55): the live lead conversation shares it with the user, so its triage, requests, plans and ideas' writes go through `jsw` as they are, and the user is never refused. A token that isn't the live lead conversation's is refused `plan` | `jsw` | | 47 (closed) |
-| Read the away grant (what the user lets the lead do in their place) | `jsw.sh whoami` → `session.away`: `on`, `until`, `ended`, `boxes`, and `in_force`, the boxes usable now (`merge`, `done`, `wipe`, `approve`, `answer`, `permission`). Before each action a box gates, every time: never from memory, a handoff or what the user said earlier | `jsw` | | |
+| Read the away grant (what the user lets the lead do in their place) | `jsw.sh whoami` → `session.away`: `on`, `until`, `ended`, `boxes`, and `in_force`, the boxes usable now (`merge`, `done`, `wipe`, `approve`, `answer`, `permission`, `land-story`). Before each action a box gates, every time: never from memory, a handoff or what the user said earlier | `jsw` | | |
 | Switch away mode, tick its boxes, set its end | Settings → Lead (`settings`) | `user` | | |
 | Revoke a lead conversation or an agent session | Settings → Lead, Settings → Agents (`settings`) | `user` | | |
 | What `jsw` and the app speak | `jsw.sh version` | `jsw` | | |
@@ -132,6 +132,10 @@ the skill uses these verbs instead of sub-agents.
 | -- | -- | -- | -- | -- |
 | Merge by the project's policy | `jsw merge KEY` (`merge`; the lead only under away mode's "Merge by policy" box; then the project's setting and its conditions decide) | `jsw` | | |
 | The Merge button, cancel a landing | the issue's Landing tab (`land`) | `user` | | |
+| Read a story: its plan, features, order, steps | `jsw story KEY` (`read`): the plan as last read; `jsw story KEY read` (`sync`) reads it again | `jsw` | | |
+| Edit a story's order (a feature depends on another, or no longer) | `jsw story KEY depends FEATURE ON [--remove]` (`plan`: the lead's, or the user on the story page); written to Jira as a Blocks link; a cycle or a started feature refused | `jsw` | | |
+| Start a ready feature of a story | `jsw story KEY start FEATURE` (`run`): its branch and worktree from the story's branch, its executor in its own instance. Or the story page's Start; automatic under the `start-features` grant (the user's) | `jsw` | | |
+| Land a story into development | `jsw merge STORY` (the `land-story` scope: `merge`, and the lead only under away mode's "Land a story" box; then the project's setting and its conditions decide). The story page's "Land into development" is the user's | `jsw` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
 | Re-check conflicts (the card's Refresh) | `POST projects/<p>/instances/<id>/conflicts/refresh/` (`sync`) | `API` | `conflicts.refresh(instance)` | |
 | Let the agent resolve a conflict | `POST projects/<p>/instances/<id>/resolution/` (`run`) | `API` | | |
@@ -215,3 +219,5 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   (Settings → Teams, the user's). Editing an item, and merging, rejecting or reopening one, are gaps (items 93, 96).
 - 2026-12-01: JSW-65, resume now: `jsw run resume RUN [--now]` replaces the resume row's API-only route (items 108,
   128), and `jsw job resume JOB` resumes a paused job now.
+- 2026-12-01: JSW-73, stories in the app: `jsw story KEY` (`read`, `depends`, `start`), and landing a story with
+  `jsw merge STORY` under its own scope and away box ("Land a story").
