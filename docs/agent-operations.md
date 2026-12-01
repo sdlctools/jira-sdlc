@@ -133,6 +133,9 @@ the skill uses these verbs instead of sub-agents.
 | Merge by the project's policy | `jsw merge KEY` (`merge`; the lead only under away mode's "Merge by policy" box; then the project's setting and its conditions decide) | `jsw` | | |
 | The Merge button, cancel a landing | the issue's Landing tab (`land`) | `user` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
+| Read a story's state, its features' readiness (JSW-72) | `cmd`: `repos.sh plan STORY --role <r>` | `cmd` | | |
+| Cut a story's ready feature, its branch, or its worktree once every feature merged (JSW-72) | `cmd`: `repos.sh cut KEY --role <r>` (the reviewer runs it as features land); the app's queueing is JSW-73 | `cmd` | | |
+| Add or remove a story's "depends on" edge (JSW-72) | `cmd`: `jira.sh --role assigner issue link add\|remove B --blocked-by A`; the story page's DAG is JSW-73 | `cmd` | | |
 | Re-check conflicts (the card's Refresh) | `POST projects/<p>/instances/<id>/conflicts/refresh/` (`sync`) | `API` | `conflicts.refresh(instance)` | |
 | Let the agent resolve a conflict | `POST projects/<p>/instances/<id>/resolution/` (`run`) | `API` | | |
 | Resolve a conflict by hand, the merge screen | the merge screen (`merge-screen`) | `user` | | |
