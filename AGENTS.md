@@ -119,6 +119,11 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
   `sdlctools` org; on this machine git over HTTPS uses `gh`'s own login, which can't read
   them, so this clone's `origin` is `git@github.com:sdlctools/jira-sdlc.git` and the relative
   member URLs in `.gitmodules` resolve to SSH too.
+- **CI through the Actions API.** The agents' GitHub PAT is fine-grained, and fine-grained
+  tokens have no Checks permission: `gh pr checks` and `statusCheckRollup` fail with
+  "Resource not accessible by personal access token". Read a PR's CI by its head commit:
+  `gh.sh api "repos/<slug>/actions/runs?head_sha=<sha>"`, then the run's jobs (the `gh`
+  contract file; the app's `core/landing.py` reads it the same way). The PAT stays as it is.
 
 ## Running and checking
 
