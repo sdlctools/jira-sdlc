@@ -6,3 +6,7 @@
 	path = jira-sdlc-web
 	url = ../jira-sdlc-web.git
 	branch = development
+[submodule "jira-sdlc-machines"]
+	path = jira-sdlc-machines
+	url = ../jira-sdlc-machines.git
+	branch = development
