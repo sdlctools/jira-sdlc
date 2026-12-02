@@ -4,13 +4,20 @@
 # own ./stack (stack contract 1); this one checks the host, then hands every verb and argument to
 # it. Written by jst-survey/jst-stack from .jst/STACK.md; the decisions are in stack.d/README.md.
 #
-#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc>|logs <svc>> [--instance N]
+#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N]
+#   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
+#   --force restarts anyway: the member's stack header says what counts)
 #
 # Two verbs of the workspace's own, main checkout only (they span the workspace and its members):
 #   ./stack update          ff-only pull of the workspace and every clean member (each on its own
 #                           branch), install what changed (uv, yarn), migrate, restart only what the
-#                           new code needs (never Dagster mid-run). A member the pull added is checked
-#                           out on its .gitmodules branch
+#                           new code needs. A member the pull added is checked out on its .gitmodules
+#                           branch. Dagster restarts through the member's `restart dagster`, whose
+#                           guard is the one busy check (JSW-97, jira-sdlc-web/pipeline/busy.py): not
+#                           while a run a restart would kill is queued or running (a skill run, an
+#                           instance op, a setup or story action, a landing: any Dagster run whose
+#                           kind isn't a sync, liveness, statuscheck or a station's pull), nor while
+#                           that can't be read; update names what runs and leaves Dagster as it is
 #   ./stack land [--push]   commit the members' new position in the workspace (one `land <members>: …`
 #                           commit, gitlinks only, commits already on origin only), after ./stack
 #                           update pulled them. --push pushes the workspace too, if it holds only land
@@ -56,8 +63,11 @@ VERB=${1:-}
 # The usage names this wrapper's own verbs too: the member's stack can't know them.
 usage() {
   cat <<'USAGE'
-usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all>|logs <api|dagster|frontend|postgres>> [--instance N]
+usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N]
        ./stack update          main checkout: ff-only pull of the workspace and its members, install, migrate, restart what changed
+                               (Dagster only when nothing a restart would kill runs: the syncs, liveness, statuscheck and
+                               stations' pulls don't count; skill runs, instance ops, setup/story actions, landings do)
+       restart dagster|all     refused while that runs (exit 3) or can't be read (exit 4), naming it; --force restarts anyway
        ./stack land [--push]   main checkout: commit the members' new position in the workspace; --push pushes it
 USAGE
 }
@@ -126,15 +136,6 @@ postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)
 svc_port() { case $1 in api) echo "$API_PORT" ;; dagster) echo "$DAGSTER_PORT" ;; frontend) echo "$FRONTEND_PORT" ;; esac; }
 svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null; }
 port_up() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
-
-# Dagster runs in progress (a sync, a Setup action): a restart would kill them.
-dagster_busy() {
-  local db
-  db=$( { grep -E '^DAGSTER_POSTGRES_DB=' "$WEB/backend/.env.local" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'\r"; } || true)
-  [[ ${db:=jsw_dagster} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
-  [ "$(web_compose exec -T postgres psql -U jsw -d "$db" -tAqX \
-    -c "select count(*) from runs where status in ('STARTING', 'STARTED', 'CANCELING')" 2>/dev/null || echo 0)" -gt 0 ]
-}
 
 # after_pull <repo> <changed files>: install what the change needs (progress on stderr); print the
 # services the new code needs restarted. runserver reloads Python and Vite hot-reloads front-end
@@ -217,18 +218,25 @@ update() {
 
   echo "$(b "Restart")"
   if [ ${#need[@]} = 0 ]; then echo "  nothing to restart"; return 0; fi
-  local s p
+  local s p rc said out
+  out=$(mktemp)
   for s in api dagster frontend; do
     [[ " ${need[*]} " == *" $s "* ]] || continue
     p=$(svc_port "$s")
-    if [ "$s" = dagster ] && svc_alive dagster && dagster_busy; then
-      echo "  dagster: $(warn "a run is in progress"): not restarted now (it would be killed); ./stack restart dagster when it's done"
-    elif svc_alive "$s"; then
-      if "$MEMBER_STACK" restart "$s" >/dev/null 2>&1; then echo "  $s: $(ok restarted)"
-      else echo "  $s: $(bad "restart failed"): ./stack logs $s"; fi
+    if svc_alive "$s"; then
+      # Dagster: the member's restart guard is the busy check (pipeline/busy.py, JSW-97); refused, it stops nothing.
+      "$MEMBER_STACK" restart "$s" >/dev/null 2>"$out"; rc=$?
+      said=$(sed -n 's/^  dagster: \(busy\|unknown\): /\1: /p' "$out" | head -1)
+      case $s:$rc in
+        *:0) echo "  $s: $(ok restarted)" ;;
+        dagster:3) echo "  dagster: $(warn "a run is in progress, not restarted now"): ${said#busy: }; ./stack restart dagster when it's done" ;;
+        dagster:4) echo "  dagster: $(warn "not restarted now"): ${said#unknown: }; ./stack restart dagster once it can be read" ;;
+        *) echo "  $s: $(bad "restart failed"): ./stack logs $s" ;;
+      esac
     elif port_up "$p"; then echo "  $s: $(warn "runs outside ./stack"): restart it yourself to load the new code"
     else echo "  $s: not running (./stack start when you want it)"; fi
   done
+  rm -f "$out"
 }
 
 # land: commit the members' pointers, nothing else. update pulls every member on its own branch,

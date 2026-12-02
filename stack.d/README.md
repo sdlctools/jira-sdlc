@@ -8,9 +8,9 @@ isn't run, and the trial was run.
 
 | File | What it holds |
 |---|---|
-| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack`. `./stack help` (or an unknown verb) prints every verb, this wrapper's too. Two verbs of its own, main checkout only: `update` (ff-only pull of the workspace and the members, `uv pip install`/`yarn install` for changed pins, migrate, restart only what the new code needs, never Dagster mid-run) and `land [--push]` (one `land <members>: …` commit moving the gitlinks to the members' pushed commits) |
+| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack`. `./stack help` (or an unknown verb) prints every verb, this wrapper's too. Two verbs of its own, main checkout only: `update` (ff-only pull of the workspace and the members, `uv pip install`/`yarn install` for changed pins, migrate, restart only what the new code needs; Dagster through the member's `restart dagster`, whose guard is the one busy check, `jira-sdlc-web/pipeline/busy.py`, JSW-97: never while a run a restart would kill is queued or running, or while that can't be read) and `land [--push]` (one `land <members>: …` commit moving the gitlinks to the members' pushed commits) |
 | `resources.conf` | a copy of `jira-sdlc-web/stack.d/resources.conf`, for callers at the root. **Change both together** |
-| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart`, `logs`) |
+| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart [--force]`, `logs`); `restart dagster|all` is refused (exit 3 busy, 4 unknown) while `pipeline/busy.py` reads work a restart would kill, `--force` restarting anyway |
 | `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, PID files, waits) |
 | `../jira-sdlc-web/stack.d/compose.instance.yml` | an instance's Postgres |
 | `../jira-sdlc-web/ops/docker-compose.yml` | the main checkout's Postgres |
