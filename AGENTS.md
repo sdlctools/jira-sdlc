@@ -1,6 +1,6 @@
 # AGENTS.md — the jira-sdlc workspace
 
-This repository is a **workspace**: it holds no code of its own, only two member
+This repository is a **workspace**: it holds no code of its own, only its member
 repositories as git submodules, the jira-sdlc configuration they share (`.jst/`), and
 these rules. The members are tied together: the web app is driven by the plugin's
 scripts and shows the data the plugin's skills produce, so work on one often needs the
@@ -10,6 +10,7 @@ other.
 | -- | -- | -- | -- |
 | `jira-sdlc-plugin/` | `sdlctools/jira-sdlc-tools` (public) | the jira-sdlc Claude Code plugin marketplace: the assigner, executor and reviewer skills, `jst-install`, and their scripts | `jira-sdlc-plugin/AGENTS.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
+| `jira-sdlc-machines/` | `sdlctools/jira-sdlc-machines` | **Settle**: the declared state machines (ordered rules over named facts, idea 24), their JS engine, the XState and SCXML generators, the agreement test, a shadow driver and the simulator (`npm run sim`, 127.0.0.1:8890). The machines' definitions move into the plugin with the conversion issue; Settle keeps the engine and the tools | `jira-sdlc-machines/README.md` |
 
 A member's rules bind inside that member. Read them before changing anything there; this
 file only covers what spans both.
