@@ -160,7 +160,7 @@ the skill uses these verbs instead of sub-agents.
 | Resolve a conflict by hand, the merge screen | the merge screen (`merge-screen`) | `user` | | |
 | Set or clear a grant | the issue's grants (`grant`) | `user` | | |
 | Move an issue to Done | Jira, by the user; an agent with the user's per-issue `done` grant (`GRANTED`), or the lead under away mode's "Done" box: `jira.sh --role R issue transition KEY --to <Done>`, after reading the box in `whoami` (the app has no endpoint for it, so nothing but that read checks it) | `user` | | |
-| Update the stations after a landing | `./stack update` in each main checkout, no run live (PC2: `ssh pc2 'bash -lc "…"'`) | `cmd` | | |
+| Update the stations after a landing | `./stack update` in each main checkout (PC2: `ssh pc2 'bash -lc "…"'`). It restarts Dagster only when nothing a restart would kill runs (JSW-97, `pipeline/busy.py`: syncs, liveness, statuscheck and stations' pulls don't count; skill runs, instance ops, setup/story actions and landings do, queued too), and otherwise names what runs and leaves Dagster as it is: run `./stack restart dagster` once that is done (refused while busy; `--force` only when killing it is meant) | `cmd` | | |
 
 ## Instances
 
