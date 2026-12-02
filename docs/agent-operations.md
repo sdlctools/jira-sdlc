@@ -43,7 +43,7 @@ This file is the index between them.
 | The standing instructions | read: `jsw lead instructions [--text]`, and `whoami`'s `session.lead.instructions.moved` says when to; change: Settings → Lead (`settings`, each save a version) | `jsw` / `user` | | 71 (closed) |
 | What happened in a window (a recap) | `jsw recap [--since T] [--until T] [--session L] [--conversation ID] [--issue K] [--project S] [--markdown]`: scripted by the app from its records (no model), a lead's with its handover brief or why it is missing (`read`). On demand only: no start line carries it (JSW-59) | `jsw` | | 73 (closed) |
 | Log in as another agent (a manager) | `jsw.sh login --code C`, then `jsw.sh whoami` at each session start. The token is this conversation's only (a file per app URL and conversation); another conversation logs in with a code of its own | `jsw` | | |
-| Make a start code | the lead's: Settings → Lead, "New lead conversation"; a manager's or a station's: Settings → Agents (`settings`) | `user` | ask the user; a manager's token lasts 12 h unless asked for more (≤ 168), a lead conversation has no expiry | 49 |
+| Make a start code | the lead's: Settings → Lead, "New lead conversation"; a manager's or a station's: Settings → Agents (`settings`; a station reads only, JSW-100; tick `backlog` for a manager that files findings) | `user` | ask the user; a manager's token lasts 12 h unless asked for more (≤ 168), a lead conversation has no expiry | 49 |
 | The lead seat | nothing to take (JSW-55): the live lead conversation shares it with the user, so its triage, requests, plans and ideas' writes go through `jsw` as they are, and the user is never refused. A token that isn't the live lead conversation's is refused `plan` | `jsw` | | 47 (closed) |
 | Read the away grant (what the user lets the lead do in their place) | `jsw.sh whoami` → `session.away`: `on`, `until`, `ended`, `boxes`, and `in_force`, the boxes usable now (`merge`, `done`, `wipe`, `approve`, `answer`, `permission`, `land-story`). Before each action a box gates, every time: never from memory, a handoff or what the user said earlier | `jsw` | | |
 | Switch away mode, tick its boxes, set its end | Settings → Lead (`settings`) | `user` | | |
@@ -60,7 +60,7 @@ This file is the index between them.
 | Revise a run | `jsw run … KEY --revise --note F` | `jsw` | | |
 | Resume a run's session after a usage-limit stop | `jsw run resume RUN` (after the reset; refused when its resume is queued already) or `jsw run resume RUN --now` (at once: the user's word that the usage window is open, so every run of the station waiting for it goes too; a stop after it brings the hold back), a job's run too (`run`: staff, the lead; JSW-65); the run's limit notice: Resume after the reset, Resume now | `jsw` | | 108, 128 |
 | Start a QA run by hand | `POST projects/<p>/instances/<id>/runs/` `{kind: "qa", note}`, the note's lines `plan=…`, `evidence=…` (`run`) | `API` | the issue's QA button (as the user) | |
-| Cancel a run | `POST projects/<p>/runs/<id>/cancel/` (`run`) | `API` | | |
+| Cancel a run | `POST projects/<p>/runs/<id>/cancel/` (`run`; a job's run, its manager run included: the job's cancel rule, `plan`, JSW-100) | `API` | | |
 | Wait until a run asks, ends or changes | `jsw wait RUN… --until ask\|end\|change` | `jsw` | never poll the database | |
 | A run's outcome, report, PRs, cost | `jsw run show RUN`, `jsw runs cost RUN…` | `jsw` | | |
 | Answer a question card (as the agent) | `jsw ask answer ASK --option LABEL…` / `--recommended` (`answer`; the lead only under away mode's "Answer question cards" box, an assigner's card always: it is `plan`) | `jsw` | | |
@@ -72,7 +72,7 @@ This file is the index between them.
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Add, list, show items | `jsw backlog add\|list\|show …` (`manage.py backlog` also allowed, records a free-text `--by`) | `jsw` | | |
+| Add, list, show items | `jsw backlog add\|list\|show …`: adding is the `backlog` scope (JSW-100: the lead's, a manager's whose start code ticked it, a job's manager run's own token; never a station's, nor an executor's or a reviewer's run: what a run found is filed afterwards, by the lead or a job that re-reads it); each item records who added it from the token (`added_by`). `manage.py backlog` also allowed, records a free-text `--by` (`added_by.kind` `command`) | `jsw` | | |
 | Triage an item | `jsw backlog triage ID` (`plan`: the lead conversation) | `jsw` | | |
 | Edit an item (its text, refs, urgency) | none yet: `jsw backlog edit ID …` to come | `gap` | `manage.py backlog edit ID --what-file F --by "<session>"`; say so in the reply | 93 |
 | Merge, reject, reopen an item | none yet: `jsw backlog merge\|reject\|reopen …` to come | `gap` | `manage.py backlog merge ID --into ID --by "<session>"` (`reject`, `reopen` alike); say so in the reply | 96 |
@@ -131,15 +131,15 @@ the skill uses these verbs instead of sub-agents.
 | -- | -- | -- | -- | -- |
 | List the job kinds (each a skill added on purpose, its card, its skill's check) | `jsw job kinds`; the Jobs section's Kinds tab | `jsw` | | |
 | Add, edit or remove a job kind | Jobs → Kinds: Add kind (the skill's name as invoked, `plugin:skill`, or its folder's path; Check first), Edit, Remove (staff, `settings`) | `user` | | |
-| Start a job the app drives | Jobs → New job (picks the project) or the project's Jobs tab, New job (staff): a kind, its defaults filled in, or a prompt; or `jsw job start --project P (--kind NAME \| --prompt-file F) [--args T] [--title T] [--drive fresh\|continue] [--team NAME]` (`run`; a kind's defaults fill what isn't given) | `jsw` | | |
-| Run a job from this conversation (terminal) | `jsw job start --project P (--kind NAME \| --prompt-file F) --drive terminal`, then the skill's steps through `jsw job plan --propose F`, show the plan in chat, `jsw job plan --run [--edits F]` once the user agrees, `jsw job agent start --node ID` per node, `jsw job wait --until agents`, `jsw job report F`. This conversation's own jsw session drives it | `jsw` | | |
+| Start a job the app drives | Jobs → New job (picks the project) or the project's Jobs tab, New job (staff): a kind, its defaults filled in, or a prompt; or `jsw job start --project P (--kind NAME \| --prompt-file F) [--args T] [--title T] [--drive fresh\|continue] [--team NAME]` (`plan`, JSW-100: staff and the lead; a kind's defaults fill what isn't given) | `jsw` | | |
+| Run a job from this conversation (terminal) | `jsw job start --project P (--kind NAME \| --prompt-file F) --drive terminal`, then the skill's steps through `jsw job plan --propose F`, show the plan in chat, the user runs it on the job page's plan card (this conversation is refused `job plan --run` and `--revise` on its job, whatever session it holds and after a Take over too, JSW-100), `jsw job wait --until change`, `jsw job agent start --node ID` per node, `jsw job wait --until agents`, `jsw job report F`. This conversation's own jsw session drives it; starting it is `plan`, so it is the lead | `jsw` | | |
 | Read a job, its plan, its nodes' runs, its report | `jsw job show JOB` (a prompt job's instruction: `prompt`), `jsw job list --project P`; a node's run in full: `jsw run show RUN`; every project's jobs: the Jobs section; the ones in flight: Active | `jsw` | | |
-| Answer an app job's plan card | the job page (staff): merge, drop, add, Run, or Revise with a note; the lead relays the user's answer: `jsw job plan JOB --run [--edits F]` / `--revise --note T` (`plan`) | `user` | | |
+| Answer an app job's plan card | the job page (staff): merge, drop, add, Run, or Revise with a note; the lead relays the user's answer: `jsw job plan JOB --run [--edits F]` / `--revise --note T` (`plan`; never on a job whose conversation it is, JSW-100) | `user` | | |
 | Wait on a job | `jsw job wait JOB --until plan\|agents\|end\|change` (a stopped, done or cancelled job ends every wait) | `jsw` | never poll the database | |
-| Carry a stopped job on, or cancel it | `jsw job retry JOB`, `jsw job cancel JOB` (`run`; a terminal job's: its driver); the job page's Retry and Cancel | `jsw` | | |
-| Resume a job paused on the usage limit now | `jsw job resume JOB` (`run`: staff, the lead; a terminal job's: its driver): the user's word that the window is open; its held nodes go now, a limit-stopped node's session resumes (JSW-65); the job page's and its row's Resume now | `jsw` | | 108, 128 |
+| Carry a stopped job on, or cancel it | `jsw job retry JOB`, `jsw job cancel JOB` (`plan`, JSW-100: staff and the lead); the job page's Retry and Cancel | `jsw` | | |
+| Resume a job paused on the usage limit now | `jsw job resume JOB` (`plan`, JSW-100: staff and the lead): the user's word that the window is open; its held nodes go now, a limit-stopped node's session resumes (JSW-65); the job page's and its row's Resume now | `jsw` | | 108, 128 |
 | Hand a terminal job to the app | the job page's Take over, once that conversation has gone quiet (`settings`: the user's) | `user` | | |
-| A job's manager run's own calls | `jsw` with the run's `JSW_TOKEN` and `JSW_JOB` (set by the app): only its job's verb of its step, from its own session | `jsw` | | |
+| A job's manager run's own calls | `jsw` with the run's `JSW_TOKEN` and `JSW_JOB` (set by the app): only its job's verb of its step, from its own session, and `jsw backlog add` on its job's project (JSW-100), recorded as the run | `jsw` | | |
 
 ## Merging, landing, conflicts
 
