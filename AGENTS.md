@@ -48,6 +48,7 @@ and its skills print. **Each interface it parses is a contract file** in
 `contract: <name>` line: a change to one is a change to both members, made in one issue, with its file. CI checks
 them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_contracts.py` at its pin
 (`JSW_PLUGIN_REF`), and this workspace's `.github/workflows/contracts.yml` on the landing PR, at the recorded pair
+(the landing queue merges the landing PR only once it is green, JSW-88)
 (secret `JSW_WEB_READ_TOKEN`). The app's API as `jsw.sh` calls it is `jira-api-reference.md` §14; hub to station,
 `jira-sdlc-web/docs/stations.md`. The app also reads Claude Code's transcript folders
 (`~/.claude/projects/<encoded path>`) and the Muse store, in its conversation sync.
@@ -78,7 +79,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
   the plugin's history).
 - **The skills support members on planned work, single issues and stories** (JST-322,
   JSW-72): the assigner cuts the issue branch in each member an issue touches; the member
-  pointers are landed by hand until the lander (JSW-88) exists (below). A story's branch is cut in the workspace and each member it touches;
+  pointers are moved by the lander (JSW-88, below). A story's branch is cut in the workspace and each member it touches;
   its features are cut from it once `repos.sh plan` says they're ready (`repos.sh cut`), land
   into it, and the story lands into `development` once
   (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories.md`). Hotfix runs with members
@@ -89,15 +90,18 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
   retargets it, which it does only after the first merge deletes that branch: jira-sdlc-web#5
   was merged 23 s after #4 and landed on `feature/onboarding-runs`, and needed #6 to reach
   `development`. (The skills' multistep sub-task PRs into a parent branch are another matter:
-  that base is the plan, and the reviewer lands the parent.)
-- **Work done through the skills is landed by hand, until the lander.** From JSW-87 the
-  reviewer only reviews and records (`jsw/review`); it no longer lands, and the lander that
-  will (JSW-88, stories-spec step 3b) isn't built yet. After the member PRs merge, in the main
-  checkout: `./stack update`, then `./stack land --push` (the route for hand-made changes,
-  below; the user's decision for JSW-87 and JSW-88). `update` pulls the workspace and each
-  member **on the branch it is on**, so switch a member left on an issue branch back to
-  `development` first. The app's landing queue merges approved member PRs, then stops at the
-  pointers with the same instruction.
+  that base is the plan: a story's features land into its branch, the story once into `development`.)
+- **Work done through the skills lands through the lander** (JSW-88). The reviewer only
+  reviews and records (`jsw/review`, JSW-87). An issue's set is its member PRs plus, when the
+  workspace has commits of its own, the workspace's PR (open it with the rest: it merges
+  **last**). One merge decision covers the set: the app's landing queue (Merge, or `jsw merge`)
+  merges the member PRs, runs the lander (`repos.sh land <KEY>`: the members' new pointers as
+  one commit on the workspace's issue branch, `jsw/land` on it, the landing PR opened when there
+  is none), waits for the landing PR's checks (the workspace's Contracts job on the recorded
+  pair), then merges it. Headless: merge the member PRs, `repos.sh land <KEY> --role reviewer`
+  (or `repos.sh advance <KEY>`) from any checkout, then merge the landing PR once green. Then,
+  in the main checkout, `./stack update` (it pulls each member **on the branch it is on**: switch
+  a member left on an issue branch back to `development` first).
 - **Member changes made by hand, outside the skills: `./stack update`, then
   `./stack land --push`** (main checkout). `land` commits the members' new pointers
   (`land <members>: …`) and pushes only when every commit ahead is a land commit.
@@ -134,7 +138,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 | Web app | `./stack start` from the workspace root (`status`, `stop`, `logs <svc>`; `./stack help` lists every verb) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
 | Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
 | Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-contracts.sh`, `check-repos.sh`, `check-machine.sh` (the story machine, JSW-86; `--bash32` reruns it under bash 3.2 in Docker), `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what. On the hub, `check-mermaid.sh` and `render-diagrams.sh` fail every block (mermaid-cli's puppeteer has no Chrome of its own there): run them with `PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome` |
-| Members' updates | skills' work and by hand alike, until the lander (JSW-88): `./stack update`, then `./stack land --push` | `update` runs in the main checkout only: pull, install, migrate, restart what changed. `land` records the members' new pointers (the lander will, from JSW-88) |
+| Members' updates | skills' work: the lander (above), then `./stack update`; by hand: `./stack update`, then `./stack land --push` | `update` runs in the main checkout only: pull, install, migrate, restart what changed. `./stack land` records hand-made member changes' pointers (`land <members>: …`: not lander commits, `repos.sh land --check` refuses them) |
 | Driving the app from a session | the lead: Settings → Lead, "New lead conversation", and run the line it shows once (the app's plugin, the standing instructions and the previous lead's brief on it; the skill logs in and shows the state); before the next one, `/jira-sdlc:handover` in the outgoing lead; another session: `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/jsw.sh login --code <start code>` (Settings → Agents). Then `jsw.sh status`, `issue`, `run`, `wait`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead` (`JSW_URL`, default the main app's :8590) | JSON on stdout, a reason on stderr, its exit codes in `jira-api-reference.md` §14; replaces `~/.local/share/jsw-tools/` (`watch-events.sh`, `runstats.py`, `runcost.py`) |
 | Backlog (findings, follow-ups) | `cd jira-sdlc-web/backend/server && "$PWD/../../venv/bin/python" manage.py backlog add --project jira-sdlc-web --title … --by "<session>"` (`list`, `show`, `triage`, `merge`, `reject`, `request make`, …) in the main checkout | JSON on stdout, a refusal on stderr and exit 1; its shape is in `jira-sdlc-web/AGENTS.md` (*The backlog from a session*). Findings go there, not into markdown; planning a request is the Backlog tab's Plan it |
 | Healthcheck | `bash jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/statuscheck.sh --role assigner` from the workspace root | read-only since JST-331; shows the `submodules` strategy and both members |

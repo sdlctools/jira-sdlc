@@ -1,7 +1,8 @@
 # Contracts (JSW-60): the members' contract, checked where the workspace records which commits go together. A PR
-# into development (the reviewer's landing PR, which moves the member pointers) runs the web app's contract tests
-# against the plugin at the commit the PR records, so a pointer move that breaks a contract fails here, before it
-# merges. A merge by policy reads this job like the members' CI (jira-sdlc-web core/landing.py, landing_ci).
+# into development (an issue's landing PR, which the plugin's lander moves the member pointers on, JSW-88) runs the
+# web app's contract tests against the plugin at the commit the PR records, so a pointer move that breaks a contract
+# fails here, before it merges: the app's landing queue waits for this job, green, before it merges the landing PR
+# (jira-sdlc-web core/landing.py, landing_ci).
 #
 # The contract files are the plugin's (jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/contracts/, a README there
 # says the format): the plugin's own CI checks its scripts against them (scripts/check-contracts.sh, no secrets), the

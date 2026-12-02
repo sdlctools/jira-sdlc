@@ -151,6 +151,8 @@ the skill uses these verbs instead of sub-agents.
 | Edit a story's order (a feature depends on another, or no longer) | `jsw story KEY depends FEATURE ON [--remove]` (`plan`: the lead's, or the user on the story page); written to Jira as a Blocks link; a cycle or a started feature refused | `jsw` | | |
 | Start a ready feature of a story | `jsw story KEY start FEATURE` (`run`): its branch and worktree from the story's branch, its executor in its own instance. Or the story page's Start; automatic under the `start-features` grant (the user's) | `jsw` | | |
 | Land a story into development | `jsw merge STORY` (the `land-story` scope: `merge`, and the lead only under away mode's "Land a story" box; then the project's setting and its conditions decide). The story page's "Land into development" is the user's | `jsw` | | |
+| Land an issue's member pointers (JSW-88) | the landing queue runs the lander (Merge, `jsw merge KEY`); headless, `cmd`: `repos.sh land KEY --role <r>` (or `repos.sh advance KEY`) from any checkout, after the member PRs merge, then merge the landing PR once green. Never `./stack land` for skills' work: that is for hand-made member changes | `jsw` | | |
+| Prove a commit is the lander's | `cmd`: `repos.sh land --check --commit SHA` (`covers=`: what a review must cover) | `cmd` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
 | Read a story's state, its features' readiness (JSW-72) | `cmd`: `repos.sh plan STORY --role <r>` (the skills'); a session acting on the app reads it with `jsw story KEY`, above | `cmd` | | |
 | Cut a story's ready feature, its branch, or its worktree once every feature merged (JSW-72) | `cmd`: `repos.sh cut KEY --role <r>` (the reviewer runs it as features land); a session starts a ready feature with `jsw story KEY start FEATURE`, above | `cmd` | | |
@@ -237,5 +239,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   (Settings → Teams, the user's). Editing an item, and merging, rejecting or reopening one, are gaps (items 93, 96).
 - 2026-12-01: JSW-65, resume now: `jsw run resume RUN [--now]` replaces the resume row's API-only route (items 108,
   128), and `jsw job resume JOB` resumes a paused job now.
+- 2026-12-02: JSW-88, the lander: `repos.sh land` (the landing queue runs it) and `land --check`; no more landing by
+  hand for the skills' work.
 - 2026-12-01: JSW-73, stories in the app: `jsw story KEY` (`read`, `depends`, `start`), and landing a story with
   `jsw merge STORY` under its own scope and away box ("Land a story").
