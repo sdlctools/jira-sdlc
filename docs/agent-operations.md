@@ -155,6 +155,7 @@ the skill uses these verbs instead of sub-agents.
 | Land an issue's member pointers (JSW-88) | the landing queue runs the lander (Merge, `jsw merge KEY`); headless, `cmd`: `repos.sh land KEY --role <r>` (or `repos.sh advance KEY`) from any checkout, after the member PRs merge, then merge the landing PR once green. Never `./stack land` for skills' work: that is for hand-made member changes | `jsw` | | |
 | Prove a commit is the lander's | `cmd`: `repos.sh land --check --commit SHA` (`covers=`: what a review must cover) | `cmd` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
+| Refresh a branch from its parent (JSW-89) | `cmd`: `repos.sh refresh [KEY] --role <r>` (R6, by hand: a feature from its story's branch, an issue or a story from development, members first, pushed in plumbing, an approval kept; a real conflict pushes nothing, and on a story creates its refresh feature). `repos.sh advance` runs it at R1, R2, R4 and R5, `repos.sh land` at R5, the executor's step 2 at R3. Never in a worktree a run has leased | `cmd` | | |
 | Read a story's state, its features' readiness (JSW-72) | `cmd`: `repos.sh plan STORY --role <r>` (the skills'); a session acting on the app reads it with `jsw story KEY`, above | `cmd` | | |
 | Cut a story's ready feature, its branch, or its worktree once every feature merged (JSW-72) | `cmd`: `repos.sh cut KEY --role <r>` (the reviewer runs it as features land); a session starts a ready feature with `jsw story KEY start FEATURE`, above | `cmd` | | |
 | Add or remove a story's "depends on" edge (JSW-72) | `cmd`: `jira.sh --role assigner issue link add\|remove B --blocked-by A` (the assigner's, while it plans the story); once the story is in the app, `jsw story KEY depends`, above | `cmd` | | |
@@ -242,5 +243,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   128), and `jsw job resume JOB` resumes a paused job now.
 - 2026-12-02: JSW-88, the lander: `repos.sh land` (the landing queue runs it) and `land --check`; no more landing by
   hand for the skills' work.
+- 2026-12-03: JSW-89, refresh: `repos.sh refresh` (R1 to R6, members first, refresh features); no more hand merges of
+  a parent into an issue branch, the executor's step 2 included.
 - 2026-12-01: JSW-73, stories in the app: `jsw story KEY` (`read`, `depends`, `start`), and landing a story with
   `jsw merge STORY` under its own scope and away box ("Land a story").
