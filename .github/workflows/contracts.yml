@@ -17,7 +17,9 @@ name: Contracts
 
 on:
   pull_request:
-    branches: [development, main]
+    # feature/**: a story's branch: a feature's landing PR into it moves the members' pointers there too (stories-spec
+    # §10, D13; .jst/'s JST_CI_REQUIRED_FEATURES names this workflow)
+    branches: [development, main, 'feature/**']
   push:
     branches: [development]
 
