@@ -156,6 +156,9 @@ the skill uses these verbs instead of sub-agents.
 | Prove a commit is the lander's | `cmd`: `repos.sh land --check --commit SHA` (`covers=`: what a review must cover) | `cmd` | | |
 | Read the gate, the conflicts | `cmd`: `repos.sh gate --branch B`, `repos.sh conflicts --branch B` in the worktree | `cmd` | | |
 | Refresh a branch from its parent (JSW-89) | `cmd`: `repos.sh refresh [KEY] --role <r>` (R6, by hand: a feature from its story's branch, an issue or a story from development, members first, pushed in plumbing, an approval kept; a real conflict pushes nothing, and on a story creates its refresh feature). `repos.sh advance` runs it at R1, R2 and R4, `repos.sh land` at R5, the executor's step 2 at R3. Never in a worktree a run has leased | `cmd` | | |
+| Record a story's QA result (JSW-90) | `cmd`: the QA run, from the story's worktree: `repos.sh record qa passed\|failed\|incomplete --plan FEATURE\|findings --role reviewer` (the round's `jsw/qa` posted once every plan has a result; without `--plan`, a whole round) | `cmd` | | |
+| Record a finding on a story (JSW-90) | `cmd`: a run on a story's feature that notices a problem outside it: `repos.sh record finding STORY --text "…" --role <r>` (once per text; the run never fixes it) | `cmd` | | |
+| Confirm a failed QA round's fixes feature, dismiss a finding, land without passing QA (JSW-90) | the user's: `repos.sh fixes STORY [--findings ids] [--leave-out ids] [--part n]`, `repos.sh dismiss STORY --finding ID --reason "…"`, `repos.sh record qa override STORY --reason "…"`; `user.sh` (step 4, JSW-91) calls them behind its prompt, and the story page (JSW-92). No session runs them on its own | `user` | | |
 | Read a story's state, its features' readiness (JSW-72) | `cmd`: `repos.sh plan STORY --role <r>` (the skills'); a session acting on the app reads it with `jsw story KEY`, above | `cmd` | | |
 | Cut a story's ready feature, its branch, or its worktree once every feature merged (JSW-72) | `cmd`: `repos.sh cut KEY --role <r>` (the reviewer runs it as features land); a session starts a ready feature with `jsw story KEY start FEATURE`, above | `cmd` | | |
 | Add or remove a story's "depends on" edge (JSW-72) | `cmd`: `jira.sh --role assigner issue link add\|remove B --blocked-by A` (the assigner's, while it plans the story); once the story is in the app, `jsw story KEY depends`, above | `cmd` | | |
@@ -245,5 +248,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   hand for the skills' work.
 - 2026-12-03: JSW-89, refresh: `repos.sh refresh` (R1 to R6, members first, refresh features); no more hand merges of
   a parent into an issue branch, the executor's step 2 included.
+- 2026-12-07: JSW-90, story QA: `repos.sh record qa` (per plan, the round posted once), `record finding`, and the
+  user's `fixes`, `dismiss` and `record qa override` (user.sh calls them from step 4, JSW-91).
 - 2026-12-01: JSW-73, stories in the app: `jsw story KEY` (`read`, `depends`, `start`), and landing a story with
   `jsw merge STORY` under its own scope and away box ("Land a story").
