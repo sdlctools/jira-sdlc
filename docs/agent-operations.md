@@ -208,6 +208,7 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | Survey and stack runs, their cards | `POST …/setup/runs/` `{kind}` | `gap` | the Stack tab; cards relayed as above | 40 |
 | Teams: make, edit, the station's default (JSW-61; replaced the per-project worker profile defaults) | Settings → Teams (`settings`) | `user` | | |
 | Tool rules (what runs may use without asking) | `POST projects/<p>/tool-rules/` | `user` | | |
+| Run time limits, per kind (JSW-114: a run takes its kind's at its start; reading is anyone's, `GET projects/<p>/run-limits/`) | `POST projects/<p>/run-limits/` `{kind, minutes}`, `POST …/run-limits/<kind>/clear/` | `user` | | |
 | Commit the new `.jst/` | none | `gap` | the user decides: a PR, or straight to the base | 39 |
 
 ## Stations and settings
