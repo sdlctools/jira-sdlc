@@ -11,6 +11,9 @@
       "Bash(grep * ~/.config/jira-sdlc/profiles/*)",
       "Bash(cat /home/*/.config/jira-sdlc/profiles/*)",
       "Bash(grep * /home/*/.config/jira-sdlc/profiles/*)"
+    ],
+    "ask": [
+      "Bash(*user.sh*)"
     ]
   }
 }
