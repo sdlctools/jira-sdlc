@@ -99,8 +99,8 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
   merges the member PRs, runs the lander (`repos.sh land <KEY>`: the members' new pointers as
   one commit on the workspace's issue branch, `jsw/land` on it, the landing PR opened when there
   is none), waits for the landing PR's checks (the workspace's Contracts job on the recorded
-  pair), then merges it. Headless: merge the member PRs, `repos.sh land <KEY> --role reviewer`
-  (or `repos.sh advance <KEY>`) from any checkout, then merge the landing PR once green. Then,
+  pair), then merges it. Headless: the user's `user.sh merge <KEY>` (a story: `user.sh land <STORY>`; JSW-91, behind its
+  permission prompt, refused inside an app run) does it all in order; or by hand: merge the member PRs, `repos.sh land <KEY> --role reviewer` (or `repos.sh advance <KEY>`) from any checkout, then merge the landing PR once green. Then,
   in the main checkout, `./stack update` (it pulls each member **on the branch it is on**: switch
   a member left on an issue branch back to `development` first).
 - **Member changes made by hand, outside the skills: `./stack update`, then
