@@ -61,12 +61,12 @@ This file is the index between them.
 | Resume a run's session after a usage-limit stop | `jsw run resume RUN` (after the reset; refused when its resume is queued already) or `jsw run resume RUN --now` (at once: the user's word that the usage window is open, so every run of the station waiting for it goes too; a stop after it brings the hold back), a job's run too (`run`: staff, the lead; JSW-65); the run's limit notice: Resume after the reset, Resume now | `jsw` | | 108, 128 |
 | Start a QA run by hand | `POST projects/<p>/instances/<id>/runs/` `{kind: "qa", note}`, the note's lines `plan=…`, `evidence=…` (`run`) | `API` | the issue's QA button (as the user) | |
 | Cancel a run | `POST projects/<p>/runs/<id>/cancel/` (`run`; a job's run, its manager run included: the job's cancel rule, `plan`, JSW-100) | `API` | | |
-| Wait until a run asks, ends or changes | `jsw wait RUN… --until ask\|end\|change`; the lead's watch over every run it started: `jsw wait --mine` (JSW-111: the app keeps the session's runs, a run queued meanwhile joins; a lead's are the seat's, an earlier lead's live runs included, JSW-115, armed at the lead's start; the lead skill's §4 loop, in the background, re-armed after each wake) | `jsw` | never poll the database, never a list of runs kept by hand | |
+| Wait until a run asks, ends or changes; until a landing ends | `jsw wait RUN… --until ask\|end\|change`; the lead's watch over every run it started: `jsw wait --mine` (JSW-111: the app keeps the session's runs, a run queued meanwhile joins; a lead's are the seat's, an earlier lead's live runs included, JSW-115, armed at the lead's start; the lead skill's §4 loop, in the background, re-armed after each wake). Its landings are in it too (JSW-116): the one `jsw merge KEY` queues (it prints its `id`) and the user's Merge on an issue one of its runs worked. Any other landing: `jsw wait --landing KEY\|ID --until end\|change` (`end` at once if it has ended, with its `status` and `error`; `change` on each step) | `jsw` | never poll the database, never a list of runs kept by hand; never `jsw events --follow` as a watch without `--first` or `--until-type T` (`--limit` caps a page, not a follow: the task never ends) | |
 | A run's outcome, report, PRs, cost | `jsw run show RUN`, `jsw runs cost RUN…` | `jsw` | | |
 | Answer a question card (as the agent) | `jsw ask answer ASK --option LABEL…` / `--recommended` (`answer`; the lead only under away mode's "Answer question cards" box, an assigner's card always: it is `plan`) | `jsw` | | |
 | Relay the user's own answer to a card | `jsw ask answer ASK --option LABEL… --relayed` (`answer`, no away box): recorded as the user's, `admin (relayed by lead-3)` | `jsw` | | |
 | Decide a permission card | the card, by the user (`permission`); the lead under away mode's "Answer permission cards" box: `jsw ask answer ASK --allow\|--deny [--note T]`, that call only, never a rule for the run or the project | `user` | give a verdict and ask | |
-| Events, the outbox | `jsw events [--after N] [--types T] …` | `jsw` | | |
+| Events, the outbox | `jsw events [--after N] [--types T] …`; following them: `--follow [--timeout D]`, which stops on its first match with `--first` or on a type with `--until-type T` (JSW-116) | `jsw` | | |
 
 ## Backlog and planning
 
@@ -266,5 +266,8 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-12-08: JSW-91, the user's commands: `user.sh` (merge, land, relink, confirm-fixes, dismiss, override,
   release-hold) replaces the user's `repos.sh` calls in that row; merging with no app and Done get rows of their own.
   Round 2: the `repos.sh` verbs under them refuse unless `user.sh` runs them (and inside an app run).
+- 2026-12-09: JSW-116, waiting on a landing: `jsw wait --landing KEY|ID`, and `wait --mine` covers the session's
+  landings (`jsw merge` prints the landing's id); `jsw events --follow --first` / `--until-type T` end a follow. The
+  lead's interim route (a background loop polling `jsw events --after N --types landing.finished`) goes.
 - 2026-12-01: JSW-73, stories in the app: `jsw story KEY` (`read`, `depends`, `start`), and landing a story with
   `jsw merge STORY` under its own scope and away box ("Land a story").
