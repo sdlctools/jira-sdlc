@@ -81,17 +81,17 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 - **The skills support members on planned work, single issues and stories** (JST-322,
   JSW-72): the assigner cuts the issue branch in each member an issue touches; the member
   pointers are moved by the lander (JSW-88, below). A story's branch is cut in the workspace and each member it touches;
-  its features are cut from it once `repos.sh plan` says they're ready (`repos.sh cut`), land
-  into it, and the story lands into `development` once
-  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories.md`). Hotfix runs with members
+  its features are cut from it once the story machine reads them ready (`repos.sh next`; `repos.sh advance`
+  cuts them), land into it, and the story lands into `development` once
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories-spec.md`, §19 the skills' part). Hotfix runs with members
   aren't supported yet.
 - **One PR per change, based on `development`: never stack PRs.** When one change builds on
   another, open the second PR after the first merges, from a branch cut from the new
   `development`. A PR based on another PR's branch lands there if it is merged before GitHub
   retargets it, which it does only after the first merge deletes that branch: jira-sdlc-web#5
   was merged 23 s after #4 and landed on `feature/onboarding-runs`, and needed #6 to reach
-  `development`. (The skills' multistep sub-task PRs into a parent branch are another matter:
-  that base is the plan: a story's features land into its branch, the story once into `development`.)
+  `development`. (A story's features' PRs into the story's branch are another matter: that base
+  is the plan: a story's features land into its branch, the story once into `development`.)
 - **Work done through the skills lands through the lander** (JSW-88). The reviewer only
   reviews and records (`jsw/review`, JSW-87). An issue's set is its member PRs plus, when the
   workspace has commits of its own, the workspace's PR (open it with the rest: it merges
