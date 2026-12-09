@@ -13,3 +13,9 @@ git clone --recurse-submodules https://github.com/sdlctools/jira-sdlc.git
 | [`jira-sdlc-web/`](https://github.com/sdlctools/jira-sdlc-web) | the local web control plane for every project managed with the plugin |
 
 How the two fit together, and the rules for working across them: [AGENTS.md](AGENTS.md).
+
+## License
+
+[Apache License 2.0](LICENSE) (SPDX `Apache-2.0`), covering this repository. Each member repository carries the same license in its own `LICENSE`. See also [NOTICE](NOTICE).
+
+Copyright 2026 The sdlctools authors
