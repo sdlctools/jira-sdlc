@@ -104,9 +104,11 @@ read_conf "$ROOT/stack.d/resources.conf"
 # in_range N KEY: N is in that <first>-<last> range. The member's stack checks the file itself (overlaps, the ports).
 in_range() { local v=${!2:-}; [[ $v =~ ^[0-9]+-[0-9]+$ ]] && [ "$1" -ge "${v%-*}" ] && [ "$1" -le "${v#*-}" ]; }
 if [ -n "$HAS_INSTANCE" ]; then
+  # An N outside the ranges whose home still has an owner is the member's to judge (kept until its teardown).
   [[ $INSTANCE =~ ^[1-9][0-9]{0,3}$ ]] \
-    && { in_range "$INSTANCE" ISSUE_RANGE || in_range "$INSTANCE" PLAYGROUND_RANGE || in_range "$INSTANCE" JOB_RANGE; } \
-    || refuse "--instance must be an integer in ISSUE_RANGE ${ISSUE_RANGE:-?}, PLAYGROUND_RANGE ${PLAYGROUND_RANGE:-?} or JOB_RANGE ${JOB_RANGE:-?} (got '$INSTANCE')"
+    && { in_range "$INSTANCE" ISSUE_RANGE || in_range "$INSTANCE" PLAYGROUND_RANGE || in_range "$INSTANCE" JOB_RANGE \
+         || in_range "$INSTANCE" TRIAL_RANGE || [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/$NAME_PREFIX/i$INSTANCE/owner" ]; } \
+    || refuse "--instance must be an integer in ISSUE_RANGE ${ISSUE_RANGE:-?}, PLAYGROUND_RANGE ${PLAYGROUND_RANGE:-?}, JOB_RANGE ${JOB_RANGE:-?} or TRIAL_RANGE ${TRIAL_RANGE:-?} (got '$INSTANCE')"
 fi
 [ -x "$MEMBER_STACK" ] \
   || refuse "$MEMBER/stack is missing: the member isn't checked out here (git submodule update --init in the main checkout; repos.sh provision in an issue worktree)"
