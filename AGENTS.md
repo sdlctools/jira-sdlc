@@ -58,7 +58,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 
 - **Drive the app through `jsw`, never around it.** `jsw.sh --help`
   (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/`) is the list of what a session can do:
-  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief`.
+  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief`, `playground list|chat|say` (a playground's live session, JSW-124).
   Start a session that will act on the app with `jsw.sh whoami`; if it answers nobody or a 401 (a manager's token
   expired: 12 h unless the start code asked for more; a conversation that isn't the bound one; a lead handed over),
   ask the user for a start code before anything else, never fall back silently. **The lead is one conversation**
@@ -181,7 +181,9 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 - **The web app reads only a workspace's own git history**, not its members' (this workspace
   shows 2 commits). Its `JSW` project row points at this workspace; its `JST` row still points
   at the old plugin checkout.
-- **JST-330** (the assigner's retroactive mode) is filed, not built: the web app's "Promote
-  to issue" waits for it.
+- **A playground converted from a terminal stays a playground row in the app** (JST-330, JSW-121): the assigner
+  run in a playground's worktree converts it to one issue and its PRs, ending on `CONVERTED <KEY> <PR urls>`
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/playground-to-issue.md`), but only the app's own Convert to issue
+  (the playground's page, JSW-123) moves the row to the issue: convert from the app.
 - Sessions started here keep their own Claude Code memory (keyed by this path), separate from
   the plugin checkout's.

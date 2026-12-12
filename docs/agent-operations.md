@@ -68,6 +68,17 @@ This file is the index between them.
 | Decide a permission card | the card, by the user (`permission`); the lead under away mode's "Answer permission cards" box: `jsw ask answer ASK --allow\|--deny [--note T]`, that call only, never a rule for the run or the project | `user` | give a verdict and ask |  |
 | Events, the outbox | `jsw events [--after N] [--types T] …`; following them: `--follow [--timeout D]`, which stops on its first match with `--first` or on a type with `--until-type T` (JSW-116) | `jsw` |  |  |
 
+## Playgrounds (JSW-122, JSW-124)
+
+A playground is a worktree with no issue (`playground/<name>` in every repo), live work first and an issue after.
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| List the live playgrounds | `jsw playground list [--project P]` (`GET active/`'s `playgrounds`) | `jsw` |  |  |
+| Make or discard a playground | New playground: `POST projects/<p>/playgrounds/` `{name}` (`command`); Discard: `POST projects/<p>/instances/<id>/ops/` `{action: "wipe", confirm: true}` after reading `GET …/instances/<id>/changes/` (`wipe`) | `API` | the playground's page, as the user |  |
+| Send a playground's session a message | `jsw playground say ID (--note-file F \| --text T)` (`POST playgrounds/<id>/chat/`, `run`; a session with a lane is refused): the next turn of its one Claude session, queued in its worktree, committing on its branch, never pushing; refused while a turn is under way. It prints the turn: `jsw wait <its id> --until end`, then read the reply. Its cards are any run's (`jsw ask answer`) | `jsw` |  |  |
+| Read a playground's chat | `jsw playground chat ID [--full]` (`GET playgrounds/<id>/chat/`): each turn's message and reply, the one live, and why a message can't be sent now. Kept, read only, after Convert to issue | `jsw` |  |  |
+
 ## Backlog and planning
 
 | Operation | Official route | Status | Until then | Item |
@@ -179,6 +190,10 @@ the skill uses these verbs instead of sub-agents.
 | Refresh the instances | `POST projects/<p>/instances/` (`sync`) | `API` |  |  |
 | Start, stop, tear down | `POST projects/<p>/instances/<id>/ops/` `{action}` (`command`) | `API` | `instance_ops.queue_op(row, "stop", by=…)` | 40 |
 | Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command`, and a per-issue `wipe` grant or, for the lead, away mode's "Wipe" box | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
+| Make a playground (a worktree with no issue, its instance started) | `POST projects/<p>/playgrounds/` `{name}` (`command`); the Instances tab's or `/active`'s New playground (JSW-122) | `API` |  |  |
+| Convert a playground to an issue (one Jira issue, its branches renamed and pushed, its PRs, the row the issue's) | `POST projects/<p>/instances/<id>/convert/` `{note?}` (`plan`; the playground's page's Convert to issue, JSW-123): a `convert` run, the assigner's playground mode in its worktree; follow it as any run (`jsw run show`, `jsw wait`), its cards answered as any run's. `GET` the same path reads its convert runs. Refused on an instance | `API` |  |  |
+| Read what a worktree changed, per repo (a playground's page) | `GET projects/<p>/instances/<id>/changes/` (`repos.sh diff`, read now) | `API` |  |  |
+| Discard a playground (its instance, worktree and branches, unpushed work included) | `POST projects/<p>/instances/<id>/ops/` `{action: "wipe", confirm: true}`: `command`, and the project's `wipe` grant or, for the lead, away mode's "Wipe" box; refused without `confirm` (its answer says what goes). Read `changes/` first and tell the user what is lost | `API` |  |  |
 | Remove a setup run's leftover worktree | none | `gap` | check clean, pushed, merged, no claim; `git worktree remove`, `git branch -d` | 45 |
 
 ## Jira
