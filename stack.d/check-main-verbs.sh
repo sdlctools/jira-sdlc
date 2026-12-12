@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# stack.d/check-main-verbs.sh: regression checks for the workspace ./stack's clone and discard (stack contract 2,
+# JSW-129), in a scratch workspace: the real ./stack and stack.d/resources.conf, two members (jira-sdlc-web, whose
+# ./stack is a fake that records N in its owner file; lib, a submodule named libname, its .gitmodules branch trunk), a
+# scratch HOME (the real instance homes are never touched), faked uv/node/yarn. The host check runs for real (Docker).
+#
+#   bash stack.d/check-main-verbs.sh [<workspace>]     (default: this checkout)
+#
+# Exit 0 every check passed; 1 at least one failed, named on stdout.
+set -u
+WS=$(cd "${1:-$(dirname "$0")/..}" && pwd)
+L=$(mktemp -d); trap 'chmod -R u+rwx "$L" 2>/dev/null; rm -rf "$L"' EXIT
+export HOME="$L/home"; mkdir -p "$HOME" "$L/bin" "$L/wts"
+export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@localhost GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@localhost
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always   # local submodule URLs
+for t in uv node yarn; do printf '#!/usr/bin/env bash\nexit 0\n' > "$L/bin/$t"; chmod +x "$L/bin/$t"; done
+export JSW_UV="$L/bin/uv" JSW_NODE_BIN="$L/bin"
+S="$HOME/.local/state/jsw"
+PASS=0 FAIL=0
+is() { if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; else FAIL=$((FAIL + 1)); printf '  FAIL  %s (want %s, got %s)\n' "$1" "$3" "$2"; fi; }
+
+# jira-sdlc-web: its fake ./stack. bootstrap records N (exclusively; exit 3 when another checkout holds it, or
+# FAKE_STEP3: a step's own exit 3; FAKE_ALLRACED: every N found taken by $OTHER), teardown removes the owner file.
+git init -q --bare -b development "$L/web.git"; git init -q -b development "$L/websrc"
+cat > "$L/websrc/stack" <<'EOF'
+#!/usr/bin/env bash
+v=$1; n=${3:-}; h="$HOME/.local/state/jsw/i$n"
+me=$(readlink -f "$(git -C "$(dirname "$0")" rev-parse --show-superproject-working-tree)")
+case $v in
+  bootstrap) mkdir -p "$h"
+    [ -z "${FAKE_ALLRACED:-}" ] || { echo "$OTHER" > "$h/owner"; exit 3; }
+    if ( set -C; echo "$me" > "$h/owner" ) 2>/dev/null || [ "$(cat "$h/owner")" = "$me" ]; then
+      [ -z "${FAKE_STEP3:-}" ] || { echo "::step-failed::Make the venv (exit 3)" >&2; exit 3; }; exit 0
+    fi
+    echo "refused: instance $n is held by $(cat "$h/owner")" >&2; exit 3 ;;
+  stop) exit 0 ;;
+  teardown) echo "teardown $n from $me" >&2; rm -f "$h/owner"; exit 0 ;;
+esac
+EOF
+chmod +x "$L/websrc/stack"; mkdir -p "$L/websrc/frontend/node_modules"; touch "$L/websrc/frontend/node_modules/.keep"
+git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm web; git -C "$L/websrc" remote add origin "$L/web.git"
+git -C "$L/websrc" push -q origin development 2>/dev/null
+# lib: named libname, at lib; its .gitmodules branch trunk, which origin has apart from development
+git init -q --bare -b development "$L/lib.git"; git init -q -b development "$L/libsrc"
+git -C "$L/libsrc" commit -q --allow-empty -m lib; git -C "$L/libsrc" remote add origin "$L/lib.git"
+git -C "$L/libsrc" push -q origin development 2>/dev/null
+git -C "$L/libsrc" switch -q -c trunk; git -C "$L/libsrc" commit -q --allow-empty -m trunk; git -C "$L/libsrc" push -q origin trunk 2>/dev/null
+TRUNK=$(git -C "$L/libsrc" rev-parse HEAD)
+
+# the workspace
+git init -q --bare -b development "$L/ws.git"; git init -q -b development "$L/main"; M="$L/main"
+git -C "$M" remote add origin "$L/ws.git"
+git -C "$M" submodule add -q -b development "$L/web.git" jira-sdlc-web 2>/dev/null
+git -C "$M" submodule add -q --name libname -b trunk "$L/lib.git" lib 2>/dev/null
+mkdir -p "$M/stack.d"; cp "$WS/stack" "$M/stack"; cp "$WS/stack.d/resources.conf" "$M/stack.d/"
+git -C "$M" add -A; git -C "$M" commit -qm ws; git -C "$M" push -q -u origin development 2>/dev/null
+git -C "$M/jira-sdlc-web" switch -q development; mkdir -p "$M/jira-sdlc-web/frontend/node_modules"
+
+ws() { (cd "$M" && CF_WORKTREES_DIR="$L/wts" ./stack "$@" 2>"$L/err"); }
+last() { printf '%s\n' "$1" | tail -1; }
+owners() { grep -lx "$1" "$S"/i*/owner 2>/dev/null | sed 's|.*/i\([0-9]*\)/owner|\1|' | paste -sd' ' -; }
+nowners() { ls "$S"/i*/owner 2>/dev/null | wc -l | tr -d ' '; }
+wt() { printf '%s' "$L/wts/worktree-playground-$1"; }
+listed() { git -C "$M" worktree list | grep -c "playground-$1"; }
+
+echo "== clone"
+out=$(ws clone one); rc=$?
+is "clone: exit 0, the lowest free N of PLAYGROUND_RANGE" "$rc:$(last "$out" | jq -r .playground.instance)" 0:128
+is "  …a member named unlike its path, cut from its own .gitmodules branch (read by its name)" "$(git -C "$(wt one)/lib" rev-parse HEAD)" "$TRUNK"
+out=$(FAKE_STEP3=1 ws clone two); rc=$?
+is "a bootstrap step's own exit 3: clone exits 1" "$rc" 1
+is "  …its line valid JSON, naming its one N" "$(last "$out" | jq -r .playground.instance 2>&1)" 129
+is "  …the only N it holds, none other claimed" "$(owners "$(wt two)"):$(nowners)" 129:2
+out=$(ws discard two --confirm); rc=$?
+is "  …discard --confirm leaves no owner file of it" "$rc:$(owners "$(wt two)"):$(nowners)" 0::1
+OTHER="$L/other"; mkdir -p "$OTHER"; export OTHER
+before=$(nowners)
+out=$(FAKE_ALLRACED=1 ws clone eleven); rc=$?
+is "every N taken meanwhile: clone refuses (exit 2), printing no line" "$rc:$out" 2:
+is "  …its worktree and branch taken back, no N held" \
+  "$([ -e "$(wt eleven)" ] && echo wt):$(git -C "$M" branch --list playground/eleven):$(listed eleven):$(owners "$(wt eleven)")" "::0:"
+grep -lx "$OTHER" "$S"/i*/owner | xargs rm -f
+is "  …(the other checkout's removed, the homes as they were)" "$(nowners)" "$before"
+
+echo "== discard, the folder deleted by hand"
+gone() { # gone <name> <member> <git commands in it>: a clone, a commit in the member, its folder deleted
+  ws clone "$1" >/dev/null; (cd "$(wt "$1")/$2" && eval "$3") >/dev/null 2>&1; rm -rf "$(wt "$1")"
+}
+gone three jira-sdlc-web 'git commit -q --allow-empty -m on-the-branch'
+N3=$(owners "$(wt three)")
+out=$(ws discard three); rc=$?
+is "a member's commit counted (exit 3)" "$rc:$(last "$out")" '3:{"would_lose": {"jira-sdlc-web": {"uncommitted": 0, "unpushed": 1}}}'
+out=$(ws discard three --confirm); rc=$?
+is "  …--confirm finishes from the main checkout" "$rc:$(last "$out")" "0:{\"discarded\": {\"name\": \"three\", \"path\": \"$(wt three)\", \"instance\": $N3}}"
+is "  …the orphan torn down by the main checkout's stack, N free" "$(grep -c "teardown $N3 from $M" "$L/err"):$([ -e "$S/i$N3/owner" ] && echo held)" 1:
+is "  …its worktree entry and admin dir gone" "$(listed three):$(ls "$M/.git/worktrees" | grep -c three)" 0:0
+LIB='{"would_lose": {"lib": {"uncommitted": 0, "unpushed": 1}}}'
+gone six lib 'git commit -q --allow-empty -m on-the-branch'
+out=$(ws discard six); rc=$?
+is "review run 694, 1: a member named unlike its path, its commit counted (exit 3)" "$rc:$(last "$out")" "3:$LIB"
+gone seven jira-sdlc-web 'git switch -q --detach && git commit -q --allow-empty -m detached'
+out=$(ws discard seven); rc=$?
+is "review run 694, 2: a member's commit on a detached HEAD counted (exit 3)" "$rc:$(last "$out")" \
+  '3:{"would_lose": {"jira-sdlc-web": {"uncommitted": 0, "unpushed": 1}}}'
+gone eight lib 'git switch -q -c side && git commit -q --allow-empty -m side'
+out=$(ws discard eight); rc=$?
+is "review run 694, 2: a member's commit on another branch counted (exit 3)" "$rc:$(last "$out")" "3:$LIB"
+gone ten lib 'true'
+git init -q --bare "$M/.git/worktrees/worktree-playground-ten/modules/stray"
+out=$(ws discard ten --confirm); rc=$?
+is "a git dir matching no member's name refuses (exit 2), even with --confirm" \
+  "$rc:$(listed ten):$(grep -c 'modules/stray matches no member' "$L/err")" 2:1:1
+
+echo "== discard, the folder there"
+ws clone nine >/dev/null
+(cd "$(wt nine)/lib" && git switch -q -c side && git commit -q --allow-empty -m side && git switch -q playground/nine)
+out=$(ws discard nine); rc=$?
+is "a member's other local branch counted (its git dir goes with the worktree)" "$rc:$(last "$out")" "3:$LIB"
+ws clone four >/dev/null
+chmod 000 "$(wt four)/jira-sdlc-web/.git"
+out=$(ws discard four --confirm); rc=$?
+chmod 644 "$(wt four)/jira-sdlc-web/.git"
+is "a member that can't be read refuses (exit 2), the worktree stays" "$rc:$(listed four)" 2:1
+
+printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
