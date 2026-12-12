@@ -179,6 +179,9 @@ the skill uses these verbs instead of sub-agents.
 | Refresh the instances | `POST projects/<p>/instances/` (`sync`) | `API` |  |  |
 | Start, stop, tear down | `POST projects/<p>/instances/<id>/ops/` `{action}` (`command`) | `API` | `instance_ops.queue_op(row, "stop", by=…)` | 40 |
 | Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command`, and a per-issue `wipe` grant or, for the lead, away mode's "Wipe" box | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
+| Make a playground (a worktree with no issue, its instance started) | `POST projects/<p>/playgrounds/` `{name}` (`command`); the Instances tab's or `/active`'s New playground (JSW-122) | `API` |  |  |
+| Read what a worktree changed, per repo (a playground's page) | `GET projects/<p>/instances/<id>/changes/` (`repos.sh diff`, read now) | `API` |  |  |
+| Discard a playground (its instance, worktree and branches, unpushed work included) | `POST projects/<p>/instances/<id>/ops/` `{action: "wipe", confirm: true}`: `command`, and the project's `wipe` grant or, for the lead, away mode's "Wipe" box; refused without `confirm` (its answer says what goes). Read `changes/` first and tell the user what is lost | `API` |  |  |
 | Remove a setup run's leftover worktree | none | `gap` | check clean, pushed, merged, no claim; `git worktree remove`, `git branch -d` | 45 |
 
 ## Jira
