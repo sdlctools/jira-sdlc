@@ -181,9 +181,9 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 - **The web app reads only a workspace's own git history**, not its members' (this workspace
   shows 2 commits). Its `JSW` project row points at this workspace; its `JST` row still points
   at the old plugin checkout.
-- **A playground converts from a terminal only** (JST-330, built by JSW-121): the assigner run in a
-  playground's worktree (`repos.sh playground <name>`) converts it to one issue and its PRs, ending on
-  `CONVERTED <KEY> <PR urls>` (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/playground-to-issue.md`).
-  The web app's Convert to issue, which runs it and reads that marker, is JSW-123.
+- **A playground converted from a terminal stays a playground row in the app** (JST-330, JSW-121): the assigner
+  run in a playground's worktree converts it to one issue and its PRs, ending on `CONVERTED <KEY> <PR urls>`
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/playground-to-issue.md`), but only the app's own Convert to issue
+  (the playground's page, JSW-123) moves the row to the issue: convert from the app.
 - Sessions started here keep their own Claude Code memory (keyed by this path), separate from
   the plugin checkout's.
