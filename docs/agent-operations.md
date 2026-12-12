@@ -68,6 +68,17 @@ This file is the index between them.
 | Decide a permission card | the card, by the user (`permission`); the lead under away mode's "Answer permission cards" box: `jsw ask answer ASK --allow\|--deny [--note T]`, that call only, never a rule for the run or the project | `user` | give a verdict and ask |  |
 | Events, the outbox | `jsw events [--after N] [--types T] …`; following them: `--follow [--timeout D]`, which stops on its first match with `--first` or on a type with `--until-type T` (JSW-116) | `jsw` |  |  |
 
+## Playgrounds (JSW-122, JSW-124)
+
+A playground is a worktree with no issue (`playground/<name>` in every repo), live work first and an issue after.
+
+| Operation | Official route | Status | Until then | Item |
+| -- | -- | -- | -- | -- |
+| List the live playgrounds | `jsw playground list [--project P]` (`GET active/`'s `playgrounds`) | `jsw` |  |  |
+| Make or discard a playground | New playground: `POST projects/<p>/playgrounds/` `{name}` (`command`); Discard: `POST projects/<p>/instances/<id>/ops/` `{action: "wipe", confirm: true}` after reading `GET …/instances/<id>/changes/` (`wipe`) | `API` | the playground's page, as the user |  |
+| Send a playground's session a message | `jsw playground say ID (--note-file F \| --text T)` (`POST playgrounds/<id>/chat/`, `run`; a session with a lane is refused): the next turn of its one Claude session, queued in its worktree, committing on its branch, never pushing; refused while a turn is under way. It prints the turn: `jsw wait <its id> --until end`, then read the reply. Its cards are any run's (`jsw ask answer`) | `jsw` |  |  |
+| Read a playground's chat | `jsw playground chat ID [--full]` (`GET playgrounds/<id>/chat/`): each turn's message and reply, the one live, and why a message can't be sent now. Kept, read only, after Convert to issue | `jsw` |  |  |
+
 ## Backlog and planning
 
 | Operation | Official route | Status | Until then | Item |
