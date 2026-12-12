@@ -85,8 +85,9 @@ A playground is a worktree with no issue (`playground/<name>` in every repo), li
 | -- | -- | -- | -- | -- |
 | Add, list, show items | `jsw backlog add\|list\|show …`: adding is the `backlog` scope (JSW-100: the lead's, a manager's whose start code ticked it, a job's manager run's own token; never a station's, nor an executor's or a reviewer's run: what a run found is filed afterwards, by the lead or a job that re-reads it); each item records who added it from the token (`added_by`). `manage.py backlog` also allowed, records a free-text `--by` (`added_by.kind` `command`) | `jsw` |  |  |
 | Triage an item | `jsw backlog triage ID` (`plan`: the lead conversation) | `jsw` |  |  |
-| Edit an item (its text, refs, urgency) | none yet: `jsw backlog edit ID …` to come | `gap` | `manage.py backlog edit ID --what-file F --by "<session>"`; say so in the reply | 93 |
-| Merge, reject, reopen an item | none yet: `jsw backlog merge\|reject\|reopen …` to come | `gap` | `manage.py backlog merge ID --into ID --by "<session>"` (`reject`, `reopen` alike); say so in the reply | 96 |
+| Edit an item (its text, refs, urgency) | `jsw backlog edit ID [--title T] [--what-file F] [--why-file F] [--urgency U] [--impact I] [--ref R]… [--no-refs]` (staff and the lead; JSW-127): `--ref` adds to its refs, `--no-refs` clears them first (`--no-refs --ref X` leaves exactly `X`) | `jsw` |  |  |
+| Merge, reject, reopen an item | `jsw backlog merge ID --into ID`, `jsw backlog reject ID --reason R`, `jsw backlog reopen ID` (`plan`: the lead conversation; JSW-127). A rejected item keeps its text, refs and history; reopen undoes a merge or a reject | `jsw` |  |  |
+| Close an item as done by an issue | `jsw backlog done ID --issue KEY` (`plan`: the lead conversation; JSW-127): planned with `KEY` in its issue keys, the issue's Done-ness read from Jira like any planned item's; refused in a request, merged or rejected (reopen first) | `jsw` |  |  |
 | Make, edit, discard a request | `jsw backlog request make\|edit\|discard …` (`plan`: the lead conversation) | `jsw` |  |  |
 | This station's teams (each role's profile, the default, the built-in) | `jsw teams` (`GET teams/`, anyone) | `jsw` |  |  |
 | Plan a request (the assigner) | `jsw backlog request plan ID [--team NAME] [--profile NAME]` (`plan`: the lead conversation). The lead lists `jsw teams` and asks the user "which team?" first, naming each team's four profiles; it never picks one. Without `--team`, the station's default team; `--profile` is the assigner run's own | `jsw` |  |  |
@@ -288,3 +289,6 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-12-09: JSW-93, the old commands deleted: `repos.sh plan` and `gate` go (the state is `repos.sh next`, a story
   `repos.sh story`, the due cuts `repos.sh advance`; `cut` decides by `next`), and so does the reviewer's verdict line
   (the verdict is the `jsw/review` status, `repos.sh record review`).
+- 2026-12-12: JSW-127, the lead's backlog writes through `jsw`: `jsw backlog edit`, `merge`, `reject`, `reopen` close
+  the gaps (items 93, 96; `manage.py backlog` is no longer their route), and `jsw backlog done ID --issue KEY` is a new
+  row (item 436). An edit's `--ref` adds, `--no-refs` clears first, in `manage.py backlog edit` too (item 427).
