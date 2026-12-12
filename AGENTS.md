@@ -58,7 +58,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 
 - **Drive the app through `jsw`, never around it.** `jsw.sh --help`
   (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/`) is the list of what a session can do:
-  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief`.
+  `status`, `issue`, `run`, `run show`, `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief`, `playground list|chat|say` (a playground's live session, JSW-124).
   Start a session that will act on the app with `jsw.sh whoami`; if it answers nobody or a 401 (a manager's token
   expired: 12 h unless the start code asked for more; a conversation that isn't the bound one; a lead handed over),
   ask the user for a start code before anything else, never fall back silently. **The lead is one conversation**
