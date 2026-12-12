@@ -181,7 +181,9 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 - **The web app reads only a workspace's own git history**, not its members' (this workspace
   shows 2 commits). Its `JSW` project row points at this workspace; its `JST` row still points
   at the old plugin checkout.
-- **JST-330** (the assigner's retroactive mode) is filed, not built: the web app's "Promote
-  to issue" waits for it.
+- **A playground converts from a terminal only** (JST-330, built by JSW-121): the assigner run in a
+  playground's worktree (`repos.sh playground <name>`) converts it to one issue and its PRs, ending on
+  `CONVERTED <KEY> <PR urls>` (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/playground-to-issue.md`).
+  The web app's Convert to issue, which runs it and reads that marker, is JSW-123.
 - Sessions started here keep their own Claude Code memory (keyed by this path), separate from
   the plugin checkout's.
