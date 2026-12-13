@@ -59,11 +59,11 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 Every checkout of this workspace runs its own copy of the app through `./stack`, the stack plugin's contract 3
 (`jira-sdlc-plugin/plugins/stack/skills/_shared/contract.md`; this workspace moved to it with JSW-133):
 
-- **`./stack`** (the root) checks the host and hands every instance verb to `jira-sdlc-web/stack` (the whole app is that
-  member, which has its own `./stack` and `stack.d/`, contract 3 too, for the member cloned alone). The root has the
-  main checkout's verbs, over the members: `clone <name>` / `discard <name>` (a playground), `update`, and the
-  workspace's own `land`. `stack.d/README.md` says what it decided; `stack.d/check-main-verbs.sh` checks clone and
-  discard.
+- **`./stack`** (the root) hands every instance verb to `jira-sdlc-web/stack` (the whole app is that member, which has
+  its own `./stack` and `stack.d/`, contract 3 too, for the member cloned alone; it checks the host). The root has the
+  main checkout's verbs, over the members: `clone <name>` / `discard <name>` (a playground) and `update`, the stack
+  plugin's `stack.d/main.sh` copied unchanged with the root's hooks, and the workspace's own `land`.
+  `stack.d/README.md` says what it decided; `stack.d/check-main-verbs.sh` checks clone, discard and update.
 - **`stack.d/STACK.md`** is the survey's document (under `.jst/` until JSW-133): the decisions the stack is built from, and
   its `Members:` line, the one place `./stack`, the trial and `/stack:build` read the members from.
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
