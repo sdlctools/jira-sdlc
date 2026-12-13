@@ -32,7 +32,7 @@ transcripts.
 | plugin scripts | `jira.sh`, `statuscheck.sh`, `gh.sh` run by the api/dagster as subprocesses | not a service | none | not run by the stack |
 | docs site | `jira-sdlc-plugin/website` (Docusaurus, built from `docs/`) | `npm start` / `npm run build` by hand, CI `docs.yml` | none | not run by the stack (decided) |
 
-The stack already exists: `jira-sdlc-web/stack` (`# controlfreak-stack-contract: 1`, copied from
+The stack already exists: `jira-sdlc-web/stack` (`# controlfreak-stack-contract: 2` since item 410, first copied from
 controlfreak@ada8bed) with `stack.d/lib.sh`, `stack.d/resources.conf` and
 `stack.d/compose.instance.yml`. It has `status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`,
 `restart`, `logs`, each with `--instance N`. An instance's `start` prints its URLs as JSON on
@@ -94,19 +94,22 @@ flowchart LR
 
 - **The values**, from `jira-sdlc-web/stack.d/resources.conf`: `NAME_PREFIX=jsw`, `DB_PORT=53190`,
   `API_PORT=8590`, `DAGSTER_PORT=8690`, `FRONTEND_PORT=8790`, `SUBNET=10.231.0.0/16`,
-  `INSTANCE_MIN=1`, `INSTANCE_MAX=250`, `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
+  `ISSUE_RANGE=64-127`, `PLAYGROUND_RANGE=128-191`, `JOB_RANGE=192-223`, `TRIAL_RANGE=224-239` (stack contract 2,
+  item 410: aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
   (the instances' services since JSW-30).
   Chosen clear of ControlFreak (10.229/16, 21000-), CTA (20000-), THS (22000-) and sublimationapp
   (10.222.x) (`docs/architecture.md` §7, §10).
 - **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 3(N-1)` (api), `+1` (Dagster),
   `+2` (frontend), named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
-  host port. At most 250 instances. N is the worktree's claim in `INSTANCE_MIN..MAX`: the executor's
-  `instance.sh assign` (the issue key's hash when free, else the next free N), read back by the
-  hooks and the app, never recomputed from the key (JSW-31).
+  host port. N comes from its kind's range by the contract's rules: an issue's `64 + (its number mod 64)`, else the
+  next free N of `ISSUE_RANGE` (the executor's `instance.sh assign`); a playground's the lowest free N of
+  `PLAYGROUND_RANGE` (`./stack clone`); a job's of `JOB_RANGE` (the app). N's home's owner file is the one record
+  of it, read back by the hooks and the app, never recomputed from the key.
 - **Names it makes**. Main: compose project `jsw`, container `jsw-postgres`, volume `jsw_pgdata`.
   Instance N: compose project `jsw-i<N>`, container `jsw-i<N>-postgres`, volume
   `jsw-i<N>_pgdata`, network `jsw-net-i<N>`, home `~/.local/state/jsw/i<N>`.
-- **The root `./stack`** (`jst-stack` adds it, stack contract 1) delegates every verb to
+- **The root `./stack`** (`jst-stack` adds it, stack contract 2) has the main checkout's verbs (`clone`,
+  `discard`, `update`, and the workspace's own `land`) and delegates every other verb to
   `jira-sdlc-web/stack` in the same checkout and passes
   `JSW_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web`. The member stack can't find it on
   its own inside a submodule (*Changes to the existing stack*). The workspace main checkout is the
@@ -164,9 +167,8 @@ none
   workspace.
 - The README's quickstart doesn't say how `venv/` is made, only "Python 3.14, made with `uv venv`"
   and the two requirements files. `ruff` isn't in the venv (it's on PATH).
-- `docs/architecture.md` §7 plans a second kind of instance, playgrounds (`./stack clone <name>`,
-  no issue). It isn't built. When it is, it must draw from the same `INSTANCE_MIN..MAX` range as
-  the issue worktrees or a separate one.
+- Playgrounds (`docs/architecture.md` §7: `./stack clone <name>`, no issue) are built since item 410: they draw
+  from their own range, `PLAYGROUND_RANGE`, and `./stack discard <name>` removes one.
 - `frontend/node_modules` is copied from main only when missing. A branch that changes
   `package.json`/`yarn.lock` needs `yarn install` in the worktree.
 - The plugin's docs site (`kantorv.github.io/jira-sdlc-tools`) 404s since the repo moved to

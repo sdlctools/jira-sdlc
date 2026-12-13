@@ -1,23 +1,35 @@
 #!/usr/bin/env bash
-# controlfreak-stack-contract: 1
+# controlfreak-stack-contract: 2
 # stack: the jira-sdlc workspace's stack. The whole app is the jira-sdlc-web member, which has its
-# own ./stack (stack contract 1); this one checks the host, then hands every verb and argument to
+# own ./stack (stack contract 2); this one checks the host, then hands every verb and argument to
 # it. Written by jst-survey/jst-stack from .jst/STACK.md; the decisions are in stack.d/README.md.
 #
 #   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N]
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
 #
-# Two verbs of the workspace's own, main checkout only (they span the workspace and its members):
-#   ./stack update          ff-only pull of the workspace and every clean member (each on its own
-#                           branch), install what changed (uv, yarn), migrate, restart only what the
-#                           new code needs. A member the pull added is checked out on its .gitmodules
-#                           branch. Dagster restarts through the member's `restart dagster`, whose
-#                           guard is the one busy check (JSW-97, jira-sdlc-web/pipeline/busy.py): not
-#                           while a run a restart would kill is queued or running (a skill run, an
-#                           instance op, a setup or story action, a landing: any Dagster run whose
-#                           kind isn't a sync, liveness, statuscheck or a station's pull), nor while
-#                           that can't be read; update names what runs and leaves Dagster as it is
+# The main checkout's verbs, here because they span the workspace and its members (stack contract 2, item 410:
+# clone, discard and update are the contract's; land is the workspace's own). Their progress goes to stderr, and the
+# contract's ones end on one JSON line on stdout:
+#   ./stack clone <name> [--base <b>]
+#                           a playground: playground/<name> in the workspace (from origin/<b>, default the branch
+#                           the main checkout is on) and in every member (from origin/<its .gitmodules branch>),
+#                           nothing pushed, its worktree <worktrees folder>/worktree-playground-<name> (the folder:
+#                           CF_WORKTREES_DIR, else WORKTREES_DIR in stack.d/resources.conf, else
+#                           <main checkout>-worktrees), its instance the lowest free N of PLAYGROUND_RANGE,
+#                           bootstrapped there (not started). → {"playground": {name, path, branch, instance}}
+#   ./stack discard <name> [--confirm]
+#                           the playground's worktree and branches, its instance stopped and torn down; refused
+#                           (exit 3, {"would_lose": …}) while a repo of it holds uncommitted work or commits on no
+#                           remote, unless --confirm. → {"discarded": {name, path, instance}}
+#   ./stack update          fetch the workspace and every clean member (each on its own branch), work out what the
+#                           new commits need restarted; while Dagster runs work a restart would kill (the one busy
+#                           check, JSW-97, jira-sdlc-web/pipeline/busy.py: a skill run, an instance op, a setup or
+#                           story action, a landing, queued or running; not a sync, liveness, statuscheck or a
+#                           station's pull) it pulls nothing and exits 3 ({"busy": …}), or 4 when that can't be
+#                           read. Otherwise ff-only, install what changed (uv, yarn, npm), migrate, restart only
+#                           what needs it and runs. A member the pull added is checked out on its .gitmodules
+#                           branch. → {"updated": {repos, skipped, restarted}}
 #   ./stack land [--push]   commit the members' new position in the workspace (one `land <members>: …`
 #                           commit, gitlinks only, commits already on origin only), after ./stack
 #                           update pulled them. --push pushes the workspace too, if it holds only land
@@ -64,15 +76,18 @@ VERB=${1:-}
 usage() {
   cat <<'USAGE'
 usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N]
-       ./stack update          main checkout: ff-only pull of the workspace and its members, install, migrate, restart what changed
-                               (Dagster only when nothing a restart would kill runs: the syncs, liveness, statuscheck and
-                               stations' pulls don't count; skill runs, instance ops, setup/story actions, landings do)
        restart dagster|all     refused while that runs (exit 3) or can't be read (exit 4), naming it; --force restarts anyway
+       ./stack clone <name> [--base <b>]
+                               main checkout: a playground (playground/<name> everywhere, its worktree, its instance bootstrapped)
+       ./stack discard <name> [--confirm]
+                               main checkout: remove a playground; refused (exit 3) while it holds unpushed work, unless --confirm
+       ./stack update          main checkout: ff-only pull of the workspace and its members, install, migrate, restart what changed;
+                               refused (exit 3; 4 can't tell), nothing pulled, while Dagster runs what a restart would kill
        ./stack land [--push]   main checkout: commit the members' new position in the workspace; --push pushes it
 USAGE
 }
 case $VERB in
-  status | start | stop | teardown | bootstrap | restart | logs | update | land) ;;
+  status | start | stop | teardown | bootstrap | restart | logs | update | land | clone | discard) ;;
   help | -h | --help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -86,9 +101,14 @@ for ((i = 0; i < ${#args[@]}; i++)); do
 done
 
 read_conf "$ROOT/stack.d/resources.conf"
+# in_range N KEY: N is in that <first>-<last> range. The member's stack checks the file itself (overlaps, the ports).
+in_range() { local v=${!2:-}; [[ $v =~ ^[0-9]+-[0-9]+$ ]] && [ "$1" -ge "${v%-*}" ] && [ "$1" -le "${v#*-}" ]; }
 if [ -n "$HAS_INSTANCE" ]; then
-  [[ $INSTANCE =~ ^[1-9][0-9]{0,3}$ ]] && [ "$INSTANCE" -ge "$INSTANCE_MIN" ] && [ "$INSTANCE" -le "$INSTANCE_MAX" ] \
-    || refuse "--instance must be an integer $INSTANCE_MIN-$INSTANCE_MAX (got '$INSTANCE')"
+  # An N outside the ranges whose home still has an owner is the member's to judge (kept until its teardown).
+  [[ $INSTANCE =~ ^[1-9][0-9]{0,3}$ ]] \
+    && { in_range "$INSTANCE" ISSUE_RANGE || in_range "$INSTANCE" PLAYGROUND_RANGE || in_range "$INSTANCE" JOB_RANGE \
+         || in_range "$INSTANCE" TRIAL_RANGE || [ -f "$HOME/.local/state/$NAME_PREFIX/i$INSTANCE/owner" ]; } \
+    || refuse "--instance must be an integer in ISSUE_RANGE ${ISSUE_RANGE:-?}, PLAYGROUND_RANGE ${PLAYGROUND_RANGE:-?}, JOB_RANGE ${JOB_RANGE:-?} or TRIAL_RANGE ${TRIAL_RANGE:-?} (got '$INSTANCE')"
 fi
 [ -x "$MEMBER_STACK" ] \
   || refuse "$MEMBER/stack is missing: the member isn't checked out here (git submodule update --init in the main checkout; repos.sh provision in an issue worktree)"
@@ -106,8 +126,9 @@ fi
 export JSW_MAIN_CHECKOUT="$MAIN/$MEMBER"
 [ -z "${CF_INSTANCE_HOME:-}" ] || export JSW_INSTANCE_HOME="$CF_INSTANCE_HOME"
 
-# --- update and land: the workspace's own verbs, main checkout only ---------------------------------
-# They report on stdout. Adapted from talking-head.dev's ./stack (update, land); every member .gitmodules lists.
+# --- the main checkout's verbs: clone, discard, update (stack contract 2) and land -----------------------------
+# Adapted from talking-head.dev's ./stack (update, land, clone); every member .gitmodules lists. land reports on
+# stdout; the contract's verbs on stderr, their JSON line on stdout.
 
 if [ -t 1 ]; then C_B='\033[1m' C_OK='\033[32m' C_WARN='\033[33m' C_BAD='\033[31m' C_0='\033[0m'
 else C_B='' C_OK='' C_WARN='' C_BAD='' C_0=''; fi
@@ -119,7 +140,13 @@ bad() { printf "${C_BAD}%s${C_0}" "$*"; }
 WEB="$ROOT/$MEMBER"
 mapfile -t MEMBERS < <(git config -f "$ROOT/.gitmodules" --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
 checked_out() { [ -e "$ROOT/$1/.git" ]; }   # an uninitialized submodule is an empty folder
-member_branch() { git config -f "$ROOT/.gitmodules" "submodule.$1.branch" || echo development; }
+# member_name <path>: the member's submodule name in .gitmodules. git keys a member by its name, not its path: its
+# settings (submodule.<name>.branch) and its git dir (modules/<name>).
+member_name() {
+  git config -f "$ROOT/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null \
+    | awk -v p="$1" '$2 == p { k = $1; sub(/^submodule\./, "", k); sub(/\.path$/, "", k); print k; exit }'
+}
+member_branch() { git config -f "$ROOT/.gitmodules" "submodule.$(member_name "$1").branch" || echo development; }
 
 # Only in the main checkout: an issue worktree gets its code from its own branch, and the skills
 # land its members through the issue's PRs.
@@ -137,114 +164,530 @@ svc_port() { case $1 in api) echo "$API_PORT" ;; dagster) echo "$DAGSTER_PORT" ;
 svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null; }
 port_up() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
 
-# after_pull <repo> <changed files>: install what the change needs (progress on stderr); print the
-# services the new code needs restarted. runserver reloads Python and Vite hot-reloads front-end
-# code, so they restart only for new packages. Dagster's code server keeps pipeline/ and the core
-# code its sensor and schedules import, so it restarts for those (runs start fresh per run).
-after_pull() {
+# js <text>: a JSON string.
+js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/ }; printf '"%s"' "${s//$'\n'/ }"; }
+# mark <name> / mark_failed <name> <code>: the contract's step markers, on stderr.
+mark() { printf '::step::%s\n' "$1" >&2; }
+mark_failed() { printf '::step-failed::%s (exit %s)\n' "$1" "$2" >&2; }
+
+# --- update (stack contract 2) ---------------------------------------------------------------------------------
+
+# needs <repo> <changed files>: the services the new code needs restarted (pure: installs nothing). runserver reloads
+# Python and Vite hot-reloads front-end code, so they restart only for new packages. Dagster's code server keeps
+# pipeline/ and the core code its sensor and schedules import, so it restarts for those (runs start fresh per run).
+needs() {
   local r=$1 files=$2
-  case $r in
-    "$MEMBER")
-      if grep -qE '^(backend|pipeline)/requirements\.txt$' <<<"$files"; then
-        "$UV" pip install -q --python "$WEB/venv/bin/python" -r "$WEB/backend/requirements.txt" -r "$WEB/pipeline/requirements.txt" >&2 \
-          && echo "  $r: $(ok "uv pip install")" >&2
-        grep -qx 'pipeline/requirements.txt' <<<"$files" \
-          && echo "  $r: $(warn "Dagster's pins changed"): if its release notes ask for it, run dagster instance migrate" >&2
-        echo api dagster
-      fi
-      if grep -qE '^frontend/(package\.json|yarn\.lock)$' <<<"$files"; then
-        (cd "$WEB/frontend" && PATH="$NODE_BIN:$PATH" yarn install --frozen-lockfile --silent) >&2 \
-          && echo "  $r: $(ok "yarn install")" >&2
-        echo frontend
-      fi
-      grep -qE '^(pipeline/.*\.(py|yaml)|backend/server/core/[^/]*\.py)$' <<<"$files" && echo dagster
-      grep -qE '^(stack|stack\.d/.*|ops/.*)$' <<<"$files" \
-        && echo "  $r: $(warn "its stack or compose file changed"): running services keep their settings; ./stack stop --infra && ./stack start applies a compose change" >&2
-      ;;
-    jira-sdlc-plugin) ;;   # no install: the web app runs its scripts from this checkout, so the next call uses them
-    jira-sdlc-machines)    # Settle: no service to restart; its packages, the engine's and the simulator's
-      if grep -qE '^package(-lock)?\.json$' <<<"$files"; then
-        (cd "$ROOT/$r" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2 && echo "  $r: $(ok "npm ci")" >&2
-      fi
-      if grep -qE '^sim/package(-lock)?\.json$' <<<"$files"; then
-        (cd "$ROOT/$r/sim" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2 && echo "  $r: $(ok "npm ci (sim)")" >&2
-      fi
-      ;;
-  esac
+  [ "$r" = "$MEMBER" ] || return 0   # the plugin: the app runs its scripts from this checkout; Settle: no service
+  grep -qE '^(backend|pipeline)/requirements\.txt$' <<<"$files" && echo api dagster
+  grep -qE '^frontend/(package\.json|yarn\.lock)$' <<<"$files" && echo frontend
+  grep -qE '^(pipeline/.*\.(py|yaml)|backend/server/core/[^/]*\.py)$' <<<"$files" && echo dagster
   return 0
 }
 
+# install <repo> <changed files>: install what the change brings (uv, yarn, npm); its report on stderr. 1 when one failed.
+install() {
+  local r=$1 files=$2 rc=0
+  case $r in
+    "$MEMBER")
+      if grep -qE '^(backend|pipeline)/requirements\.txt$' <<<"$files"; then
+        if "$UV" pip install -q --python "$WEB/venv/bin/python" -r "$WEB/backend/requirements.txt" -r "$WEB/pipeline/requirements.txt" >&2
+        then echo "  $r: $(ok "uv pip install")"; else echo "  $r: $(bad "uv pip install failed")"; rc=1; fi
+        grep -qx 'pipeline/requirements.txt' <<<"$files" \
+          && echo "  $r: $(warn "Dagster's pins changed"): if its release notes ask for it, run dagster instance migrate"
+      fi
+      if grep -qE '^frontend/(package\.json|yarn\.lock)$' <<<"$files"; then
+        if (cd "$WEB/frontend" && PATH="$NODE_BIN:$PATH" yarn install --frozen-lockfile --silent) >&2
+        then echo "  $r: $(ok "yarn install")"; else echo "  $r: $(bad "yarn install failed")"; rc=1; fi
+      fi
+      grep -qE '^(stack|stack\.d/.*|ops/.*)$' <<<"$files" \
+        && echo "  $r: $(warn "its stack or compose file changed"): running services keep their settings; ./stack stop --infra && ./stack start applies a compose change"
+      ;;
+    jira-sdlc-machines)   # Settle: its packages, the engine's and the simulator's
+      if grep -qE '^package(-lock)?\.json$' <<<"$files"; then
+        if (cd "$ROOT/$r" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2
+        then echo "  $r: $(ok "npm ci")"; else echo "  $r: $(bad "npm ci failed")"; rc=1; fi
+      fi
+      if grep -qE '^sim/package(-lock)?\.json$' <<<"$files"; then
+        if (cd "$ROOT/$r/sim" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2
+        then echo "  $r: $(ok "npm ci (sim)")"; else echo "  $r: $(bad "npm ci (sim) failed")"; rc=1; fi
+      fi
+      ;;
+  esac
+  return $rc
+}
+
+# busy_check: the member's one busy check (JSW-97), its dagster_busy read through its own code (the member's stack,
+# sourced: only its functions): its line on stdout; 0 idle, 3 busy, 4 unknown (a failure to read it too).
+busy_check() {
+  # shellcheck disable=SC1090
+  ( . "$MEMBER_STACK" && use_main && load_env && dagster_busy ) 2>/dev/null
+}
+
+# update: the stack contract's. Fetch, decide, then pull: a busy service stops it before anything moves. Report on
+# stderr; the JSON line on stdout. Exit 0 updated; 1 a step failed; 3 busy; 4 can't tell.
 update() {
-  local r dir name branch before after need=() err installs mbranch
-  err=$(mktemp) installs=$(mktemp)
-  echo "$(b "Pull") (fast-forward only; repos with local changes are skipped)"
+  local r dir name branch before after err files errs=0 mbranch said rc
+  local -a pull=() need=() moved=() restarted=()
+  local -A from=() to=() changed=() skipped=()
+  exec 3>&1 1>&2
+  err=$(mktemp)
+  echo "$(b "Fetch") (fast-forward only; repos with local changes are skipped)"
   for r in . "${MEMBERS[@]}"; do
     dir="$ROOT/$r"; name=$([ "$r" = . ] && echo workspace || echo "$r")
-    if [ "$r" != . ] && ! checked_out "$r"; then
-      # A member the workspace pull just added (or one never checked out): a pull doesn't clone it.
-      mbranch=$(member_branch "$r")
-      if git -C "$ROOT" submodule update -q --init -- "$r" 2>"$err" && git -C "$dir" switch -q "$mbranch" 2>>"$err"; then
-        echo "  $name ($mbranch): $(ok "checked out (new member)")"
-        echo "  $r: $(warn "new member, not set up yet"): see its README" >>"$installs"
-      else echo "  $name: $(bad "checkout failed"): $(head -1 "$err")"; fi
-      continue
-    fi
+    if [ "$r" != . ] && ! checked_out "$r"; then continue; fi   # checked out after the pull (a new member)
     if [ -n "$(git -C "$dir" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
-      echo "  $name: $(warn "skipped, uncommitted changes")"; continue
+      skipped[$r]="uncommitted changes"; echo "  $name: $(warn "skipped, uncommitted changes")"; continue
     fi
     branch=$(git -C "$dir" branch --show-current)
-    [ -n "$branch" ] || { echo "  $name: $(warn "skipped, detached HEAD") (git -C $r switch $(member_branch "$r"))"; continue; }
-    before=$(git -C "$dir" rev-parse HEAD)
-    # --no-recurse-submodules: the members follow their own branch here, not the workspace's pointers.
-    if ! git -C "$dir" pull -q --ff-only --no-recurse-submodules 2>"$err"; then
-      echo "  $name: $(bad "pull failed"): $(head -1 "$err")"; continue
+    if [ -z "$branch" ]; then
+      skipped[$r]="detached HEAD"; echo "  $name: $(warn "skipped, detached HEAD") (git -C $r switch $(member_branch "$r"))"; continue
     fi
-    after=$(git -C "$dir" rev-parse HEAD)
+    if ! git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
+      skipped[$r]="no upstream branch"; echo "  $name ($branch): $(warn "skipped, no upstream branch")"; continue
+    fi
+    if ! git -C "$dir" fetch -q --no-recurse-submodules 2>"$err"; then
+      skipped[$r]="fetch failed: $(head -1 "$err")"; errs=$((errs + 1)); echo "  $name: $(bad "fetch failed"): $(head -1 "$err")"; continue
+    fi
+    before=$(git -C "$dir" rev-parse HEAD) after=$(git -C "$dir" rev-parse '@{u}')
     if [ "$before" = "$after" ]; then echo "  $name ($branch): up to date"; continue; fi
-    echo "  $name ($branch): $(ok "$(git -C "$dir" rev-list --count "$before..$after") new commit(s)")"
+    if ! git -C "$dir" merge-base --is-ancestor "$before" "$after"; then
+      skipped[$r]="diverged from its upstream"; echo "  $name ($branch): $(warn "skipped, diverged from its upstream")"; continue
+    fi
+    files=$(git -C "$dir" diff --name-only "$before" "$after")
+    from[$r]=$before to[$r]=$after changed[$r]=$files; pull+=("$r")
+    echo "  $name ($branch): $(git -C "$dir" rev-list --count "$before..$after") new commit(s)"
     # shellcheck disable=SC2207
-    need+=($(after_pull "$r" "$(git -C "$dir" diff --name-only "$before" "$after")" 2>>"$installs"))
+    need+=($(needs "$r" "$files"))
   done
-  rm -f "$err"
-  local moved; moved=$(git -C "$ROOT" submodule status 2>/dev/null | grep -c '^+' || true)
-  [ "$moved" = 0 ] || echo "  $(warn "$moved member pointer(s) behind the checkouts"): ./stack land records them in the workspace"
+
+  # Decide before anything moves: a restart the new code needs, of a service running work it would kill.
+  if [[ " ${need[*]} " == *" dagster "* ]] && svc_alive dagster; then
+    rc=0; said=$(busy_check) || rc=$?
+    case $rc in
+      0) ;;
+      3) echo "$(warn "Dagster runs work a restart would kill"): ${said#busy: }; nothing pulled (./stack update once it's done)"
+         printf '{"busy": {"dagster": %s}}\n' "$(js "${said#busy: }")" >&3; rm -f "$err"; return 3 ;;
+      *) echo "$(warn "what Dagster runs can't be read"): ${said#unknown: }; nothing pulled"
+         printf '{"busy": {"dagster": null}}\n' >&3; rm -f "$err"; return 4 ;;
+    esac
+  fi
+
+  echo "$(b "Pull")"
+  for r in "${pull[@]}"; do
+    dir="$ROOT/$r"; name=$([ "$r" = . ] && echo workspace || echo "$r")
+    mark "Pull $name"
+    # --no-recurse-submodules: the members follow their own branch here, not the workspace's pointers.
+    if git -C "$dir" -c submodule.recurse=false merge -q --ff-only "${to[$r]}" 2>"$err"; then
+      echo "  $name: $(ok "${from[$r]:0:7} → ${to[$r]:0:7}")"; moved+=("$r")
+    else
+      mark_failed "Pull $name" 1; echo "  $name: $(bad "pull failed"): $(head -1 "$err")"; errs=$((errs + 1))
+    fi
+  done
+  for r in "${MEMBERS[@]}"; do   # a member the workspace pull just added (or one never checked out)
+    checked_out "$r" && continue
+    mbranch=$(member_branch "$r")
+    if git -C "$ROOT" submodule update -q --init -- "$r" 2>"$err" && git -C "$ROOT/$r" switch -q "$mbranch" 2>>"$err"; then
+      echo "  $r ($mbranch): $(ok "checked out (new member)"); $(warn "not set up yet"): see its README"
+    else echo "  $r: $(bad "checkout failed"): $(head -1 "$err")"; errs=$((errs + 1)); fi
+  done
+  local pointers; pointers=$(git -C "$ROOT" submodule status 2>/dev/null | grep -c '^+' || true)
+  [ "$pointers" = 0 ] || echo "  $(warn "$pointers member pointer(s) behind the checkouts"): ./stack land records them in the workspace"
 
   echo "$(b "Install")"
-  if [ -s "$installs" ]; then cat "$installs"; else echo "  nothing to install"; fi
-  rm -f "$installs"
+  local installed=""
+  for r in "${moved[@]}"; do
+    mark "Install $r"
+    if install "$r" "${changed[$r]}" >"$err"; then [ ! -s "$err" ] || { cat "$err"; installed=1; }
+    else cat "$err"; mark_failed "Install $r" 1; errs=$((errs + 1)); installed=1; fi
+  done
+  [ -n "$installed" ] || echo "  nothing to install"
 
   echo "$(b "Database")"
   if [ ! -x "$WEB/venv/bin/python" ]; then
     echo "  $(warn "no venv in $MEMBER"): migrate skipped (see its README)"
   elif postgres_up; then
+    mark "Migrate the database"
     if ! (cd "$WEB/backend/server" && DJANGO_SETTINGS_MODULE=server.settings_local "$WEB/venv/bin/python" manage.py migrate --noinput \
         | grep -E "Apply|No migrations" | sed 's/^ */  /'); then
+      mark_failed "Migrate the database" 1
       echo "  $(bad "migrate failed"): nothing restarted; fix it, then run ./stack update or manage.py migrate"
-      return 1
+      update_json; rm -f "$err"; return 1
     fi
   else echo "  $(warn "Postgres not up"): migrate skipped (./stack start migrates)"; fi
 
   echo "$(b "Restart")"
-  if [ ${#need[@]} = 0 ]; then echo "  nothing to restart"; return 0; fi
-  local s p rc said out
-  out=$(mktemp)
+  local s p
   for s in api dagster frontend; do
     [[ " ${need[*]} " == *" $s "* ]] || continue
     p=$(svc_port "$s")
     if svc_alive "$s"; then
-      # Dagster: the member's restart guard is the busy check (pipeline/busy.py, JSW-97); refused, it stops nothing.
-      "$MEMBER_STACK" restart "$s" >/dev/null 2>"$out"; rc=$?
-      said=$(sed -n 's/^  dagster: \(busy\|unknown\): /\1: /p' "$out" | head -1)
+      mark "Restart $s"
+      # Dagster: the member's restart guard is the busy check again; a run that started since the decision refuses it.
+      "$MEMBER_STACK" restart "$s" >/dev/null 2>"$err"; rc=$?
+      said=$(sed -n 's/^  dagster: \(busy\|unknown\): /\1: /p' "$err" | head -1)
       case $s:$rc in
-        *:0) echo "  $s: $(ok restarted)" ;;
-        dagster:3) echo "  dagster: $(warn "a run is in progress, not restarted now"): ${said#busy: }; ./stack restart dagster when it's done" ;;
-        dagster:4) echo "  dagster: $(warn "not restarted now"): ${said#unknown: }; ./stack restart dagster once it can be read" ;;
-        *) echo "  $s: $(bad "restart failed"): ./stack logs $s" ;;
+        *:0) echo "  $s: $(ok restarted)"; restarted+=("$s") ;;
+        dagster:3 | dagster:4) mark_failed "Restart $s" "$rc"; errs=$((errs + 1))
+          echo "  dagster: $(warn "not restarted"): a run started since the check (${said:-?}); ./stack restart dagster when it's done" ;;
+        *) mark_failed "Restart $s" "$rc"; errs=$((errs + 1)); echo "  $s: $(bad "restart failed"): ./stack logs $s" ;;
       esac
     elif port_up "$p"; then echo "  $s: $(warn "runs outside ./stack"): restart it yourself to load the new code"
     else echo "  $s: not running (./stack start when you want it)"; fi
   done
-  rm -f "$out"
+  [ ${#need[@]} -gt 0 ] || echo "  nothing to restart"
+  rm -f "$err"
+  update_json
+  [ "$errs" = 0 ] || return 1
+}
+
+# update_json: update's line, from its locals (moved, skipped, restarted).
+update_json() {
+  local r sep="" out='{"updated": {"repos": {'
+  for r in "${moved[@]}"; do out+="$sep$(js "$r"): {\"from\": $(js "${from[$r]:0:7}"), \"to\": $(js "${to[$r]:0:7}")}"; sep=", "; done
+  out+='}, "skipped": {'; sep=""
+  for r in "${!skipped[@]}"; do out+="$sep$(js "$r"): $(js "${skipped[$r]}")"; sep=", "; done
+  out+='}, "restarted": ['; sep=""
+  for r in "${restarted[@]}"; do out+="$sep$(js "$r")"; sep=", "; done
+  printf '%s]}}\n' "$out" >&3
+}
+
+# --- clone and discard (stack contract 2): playgrounds --------------------------------------------------------------
+
+PG_NAME_RE='^[a-z0-9]+(-[a-z0-9]+)*$'
+# The instance homes (i<N>/owner names its checkout): the contract's ~/.local/state/<NAME_PREFIX>, where the member's
+# stack and the plugin's instance.sh look too (never XDG_STATE_HOME: every reader must look in one place).
+STATE="$HOME/.local/state/$NAME_PREFIX"
+
+pg_name() {
+  [ -n "$1" ] || refuse "usage: ./stack $VERB <name>"
+  [[ $1 =~ $PG_NAME_RE ]] && [ "${#1}" -le 50 ] \
+    || refuse "invalid name '$1': lowercase letters, digits and single hyphens, starting and ending with a letter or digit, 50 characters at most"
+}
+
+# worktrees_dir: CF_WORKTREES_DIR, else WORKTREES_DIR (relative to the main checkout), else <main checkout>-worktrees.
+worktrees_dir() {
+  local d=${CF_WORKTREES_DIR:-${WORKTREES_DIR:-}}
+  [ -n "$d" ] || d="$ROOT-worktrees"
+  case $d in /*) ;; *) d="$ROOT/$d" ;; esac
+  printf '%s' "$d"
+}
+
+# owner_of N: the checkout N's home names, if any. instance_of <path>: the N whose home names it, if any.
+owner_of() { head -1 "$STATE/i$1/owner" 2>/dev/null || true; }
+instance_of() {
+  local f real
+  real=$(readlink -f "$1" 2>/dev/null || echo "$1")
+  for f in "$STATE"/i*/owner; do
+    [ -f "$f" ] && [ "$(head -1 "$f")" = "$real" ] && { f=${f%/owner}; echo "${f##*/i}"; return 0; }
+  done
+  return 0
+}
+# free_n [after]: the lowest N of PLAYGROUND_RANGE above <after> with no owner file.
+free_n() {
+  local n lo=${PLAYGROUND_RANGE%-*} hi=${PLAYGROUND_RANGE#*-}
+  for ((n = lo; n <= hi; n++)); do
+    [ "$n" -gt "${1:-0}" ] && [ ! -e "$STATE/i$n/owner" ] && { echo "$n"; return 0; }
+  done
+  return 1
+}
+
+# remote_has <dir> <branch>: 0 origin has it, 1 not, 2 can't tell.
+remote_has() {
+  local rc=0
+  git -C "$1" ls-remote --exit-code --heads origin "refs/heads/$2" >/dev/null 2>&1 || rc=$?
+  case $rc in 0) return 0 ;; 2) return 1 ;; *) return 2 ;; esac
+}
+
+CL_WT="" CL_BRANCH="" CL_ADDED=""
+# clone_undo: take back what this clone's own `git worktree add` made, nothing else (nothing was pushed): the worktree
+# there, with its members' git dirs, and the branch. A clone that failed before the add (its fetch) made nothing. Its
+# entry is its own: clone refused a path git already listed, and a folder there. Never a blanket `git worktree prune`
+# (see discard).
+clone_undo() {
+  local admin p
+  [ -n "$CL_ADDED" ] || return 0
+  p=$(listed_at "$CL_WT") || return 0   # can't tell what is there: touch nothing
+  if [ -n "$p" ]; then
+    if ! git -C "$ROOT" worktree remove --force "$CL_WT" >/dev/null 2>&1; then
+      admin=$(admin_of "$(sed -n 1p <<<"$p")"); rm -rf -- "$CL_WT"; [ -z "$admin" ] || rm -rf -- "$admin"
+    fi
+  else
+    rm -rf -- "$CL_WT"   # what a failed add left without an entry (the path was free before it)
+  fi
+  git -C "$ROOT" branch -q -D "$CL_BRANCH" >/dev/null 2>&1 || true   # the add makes it, refused or not; one already there was refused
+}
+
+# norm_path <path>: <path> with its folder's symlinks and .. resolved (cd -P), its last part as named; as given when its
+# folder doesn't exist. Paths compare normalised: WORKTREES_DIR may be written with .. or through a symlink.
+norm_path() {
+  local d
+  if d=$(cd -P -- "$(dirname -- "$1")" 2>/dev/null && pwd); then printf '%s/%s' "${d%/}" "$(basename -- "$1")"
+  else printf '%s' "$1"; fi
+}
+
+# listed_at <path>: the worktree git lists at <path> (both normalised) as git names it, and on a second line "detached"
+# when it's on no branch; nothing when git lists none there. 1 when git's list can't be read.
+listed_at() {
+  local want list line w="" det=""
+  want=$(norm_path "$1")
+  list=$(git -C "$ROOT" worktree list --porcelain) || return 1
+  while IFS= read -r line; do
+    case $line in
+      "worktree "*) [ -z "$w" ] || break; [ "$(norm_path "${line#worktree }")" != "$want" ] || w=${line#worktree } ;;
+      detached) [ -z "$w" ] || det=detached ;;
+    esac
+  done <<<"$list"
+  [ -z "$w" ] || printf '%s\n%s\n' "$w" "$det"
+}
+
+# make_playground <base> <member bases…>: the worktree on playground/<name> from origin/<base>, then each member on it
+# from origin/<its base>. Its first failure's reason on stderr, exit 1.
+make_playground() {
+  local base=$1 m mb
+  git -C "$ROOT" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" || { echo "can't fetch origin/$base" >&2; return 1; }
+  CL_ADDED=1   # from here a failure has things of this clone's own to take back (clone_undo)
+  git -C "$ROOT" worktree add -q --no-track -b "$CL_BRANCH" "$CL_WT" "refs/remotes/origin/$base" || return 1
+  git -C "$CL_WT" submodule update -q --init --recursive || return 1
+  for m in "${MEMBERS[@]}"; do
+    mb=$(git config -f "$ROOT/.gitmodules" "submodule.$(member_name "$m").branch" || echo "$base")
+    [ -e "$CL_WT/$m/.git" ] || { echo "$m isn't checked out in $CL_WT" >&2; return 1; }
+    git -C "$CL_WT/$m" fetch -q origin "+refs/heads/$mb:refs/remotes/origin/$mb" || { echo "$m: can't fetch origin/$mb" >&2; return 1; }
+    git -C "$CL_WT/$m" switch -q --no-track -c "$CL_BRANCH" "refs/remotes/origin/$mb" || return 1
+    git -C "$CL_WT/$m" submodule update -q --init --recursive || return 1
+  done
+}
+
+clone() {
+  local name="" base="" wtdir m n rc after=0 p
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --base) [ $# -ge 2 ] || refuse "--base needs a branch"; base=$2; shift 2 ;;
+      --base=*) base=${1#*=}; shift ;;
+      -*) refuse "clone: unknown option $1 (./stack clone <name> [--base <b>])" ;;
+      *) [ -z "$name" ] || refuse "clone takes one name (got '$name' and '$1')"; name=$1; shift ;;
+    esac
+  done
+  pg_name "$name"
+  CL_BRANCH="playground/$name"
+  [ -n "$base" ] || base=$(git -C "$ROOT" branch --show-current)
+  [ -n "$base" ] || refuse "the main checkout is on a detached HEAD: pass --base <b>"
+  wtdir=$(worktrees_dir)
+  [ -d "$wtdir" ] || refuse "the worktrees folder $wtdir doesn't exist: create it, or set CF_WORKTREES_DIR (or WORKTREES_DIR in stack.d/resources.conf)"
+  CL_WT="$wtdir/worktree-playground-$name"
+  [ ! -e "$CL_WT" ] || refuse "$CL_WT already exists: pick another name, or discard that playground"
+  # A path git still lists (an older worktree whose folder was deleted: a converted playground, an issue's) is refused
+  # before anything is made: git would refuse the add anyway, after making the branch, and the worktree there, with
+  # its members' git dirs and their commits, isn't this clone's to remove.
+  p=$(listed_at "$CL_WT") || refuse "can't read git's worktree list: nothing made"
+  [ -z "$p" ] || refuse "git still lists a worktree at $CL_WT ($(sed -n 1p <<<"$p"), its folder gone): it isn't this clone's; pick another name, or remove that worktree first (git worktree list)"
+  for m in . "${MEMBERS[@]}"; do
+    [ "$m" = . ] || checked_out "$m" || refuse "$m isn't checked out in the main checkout (git submodule update --init $m)"
+    ! git -C "$ROOT/$m" show-ref -q --verify "refs/heads/$CL_BRANCH" || refuse "the branch $CL_BRANCH already exists in $m"
+    rc=0; remote_has "$ROOT/$m" "$CL_BRANCH" || rc=$?
+    case $rc in 0) refuse "the branch $CL_BRANCH already exists on $m's origin" ;; 2) refuse "can't read $m's origin" ;; esac
+  done
+  n=$(free_n) || refuse "no free instance in PLAYGROUND_RANGE $PLAYGROUND_RANGE: discard a playground first"
+
+  mark "Make the worktree"
+  CL_ADDED=""
+  if ! make_playground "$base" >&2; then
+    clone_undo; mark_failed "Make the worktree" 1; return 1
+  fi
+  # The instance: its bootstrap records N (the owner file). Only N held by another checkout (bootstrap's exit 3, its
+  # owner file naming someone else: taken since free_n read it) moves on to the next free N; any other failure, a
+  # step's own exit 3 too, ends the clone on that N (its owner file, if made, is the playground's: discard removes it).
+  # Every N taken meanwhile: nothing of the playground's is anywhere yet (those bootstraps touched nothing), so the
+  # worktree is taken back and the clone refused, as with no free N at the start.
+  while :; do
+    mark "Bootstrap instance $n"
+    rc=0; (cd "$CL_WT" && ./stack bootstrap --instance "$n") >&2 || rc=$?
+    [ "$rc" = 3 ] && held_by_other "$n" "$CL_WT" || break
+    log "instance $n was taken meanwhile by $(owner_of "$n"): trying the next free one"
+    after=$n; n=$(free_n "$after") || {
+      clone_undo
+      refuse "no free instance in PLAYGROUND_RANGE $PLAYGROUND_RANGE (every one was taken meanwhile): nothing made, discard a playground first"
+    }
+  done
+  [ "$rc" = 0 ] || mark_failed "Bootstrap instance $n" "$rc"
+  printf '{"playground": {"name": %s, "path": %s, "branch": %s, "instance": %s}}\n' \
+    "$(js "$name")" "$(js "$CL_WT")" "$(js "$CL_BRANCH")" "$n"
+  [ "$rc" = 0 ] || return 1
+}
+
+# held_by_other <N> <checkout>: N's owner file exists and names another checkout.
+held_by_other() {
+  local owner; owner=$(owner_of "$1")
+  [ -n "$owner" ] && [ "$(readlink -f "$owner" 2>/dev/null || echo "$owner")" != "$(readlink -f "$2")" ]
+}
+
+# member_unpushed <git option>…: a member's commits on no remote: its HEAD, every branch and its stash, wherever they
+# point (another branch, a detached HEAD). Never its tags: a release tag on no branch (jira-sdlc-plugin's lab tags) isn't
+# the playground's work. 1 when it can't be read.
+member_unpushed() {
+  local s p revs=(HEAD --branches)
+  s=$(git "$@" for-each-ref --format='%(refname)' refs/stash) || return 1
+  [ -z "$s" ] || revs+=(refs/stash)
+  p=$(git "$@" rev-list --count "${revs[@]}" --not --remotes) || return 1
+  [[ $p =~ ^[0-9]+$ ]] || return 1
+  echo "$p"
+}
+
+# lost <dir> <is the root>: "<uncommitted> <unpushed>" of a repo; the root's member pointers aren't its own work.
+# The root's unpushed: its HEAD's (its git dir is the main checkout's, whose other branches aren't the playground's). A
+# member's: member_unpushed's (its git dir is the playground's own and goes with it).
+# 1 when either can't be read: a failed read is never "nothing to lose".
+lost() {
+  local s p
+  if [ "$2" = 1 ]; then
+    s=$(git -C "$1" status --porcelain --ignore-submodules=all) || return 1
+    p=$(git -C "$1" rev-list --count HEAD --not --remotes) || return 1
+  else
+    s=$(git -C "$1" status --porcelain) || return 1
+    p=$(member_unpushed -C "$1") || return 1
+  fi
+  [[ $p =~ ^[0-9]+$ ]] || return 1
+  echo "$(grep -c . <<<"$s") $p"
+}
+
+# gone_lost <admin dir or empty> <branch>: what a playground whose folder was deleted would lose, one
+# "<repo> <unpushed>" line per repo with commits on no remote (. the root). The root: its worktree's HEAD (in its admin
+# dir) and <branch>. Each member: its git dir, modules/<name> in the admin dir (a nested submodule's under it), counted
+# by member_unpushed (another branch, a detached HEAD, a stash). Every git dir found must be a member's:
+# one that can't be matched by name to .gitmodules returns 1, as does any read that fails, its reason on stderr. A git
+# dir still names its deleted folder as core.worktree, which git can't chdir into: the git dir itself stands in for it.
+gone_lost() {
+  local admin=$1 branch=$2 common revs=() d rel m name p found
+  local -A sum=()
+  common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir) || return 1
+  d=${admin:-$common}
+  [ -z "$admin" ] || revs+=(HEAD)
+  p=$(git --git-dir="$common" for-each-ref --format='%(refname)' "refs/heads/$branch") || return 1
+  [ -z "$p" ] || revs+=("refs/heads/$branch")
+  if [ ${#revs[@]} -gt 0 ]; then
+    p=$(git --git-dir="$d" --work-tree="$d" rev-list --count "${revs[@]}" --not --remotes) || return 1
+    [[ $p =~ ^[0-9]+$ ]] || return 1
+    [ "$p" = 0 ] || echo ". $p"
+  fi
+  [ -n "$admin" ] && [ -d "$admin/modules" ] || return 0
+  found=$(find "$admin/modules" -type f -name HEAD) || { echo "can't list $admin/modules" >&2; return 1; }
+  while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    d=${d%/HEAD}; [ -d "$d/objects" ] || continue   # a git dir, not its logs/
+    rel=${d#"$admin/modules/"} m=""
+    for p in "${MEMBERS[@]}"; do
+      name=$(member_name "$p")
+      if [ "$rel" = "$name" ] || [[ $rel == "$name/modules/"* ]]; then m=$p; break; fi
+    done
+    [ -n "$m" ] || { echo "the git dir modules/$rel matches no member's name in .gitmodules" >&2; return 1; }
+    p=$(member_unpushed --git-dir="$d" --work-tree="$d") || return 1
+    [[ $p =~ ^[0-9]+$ ]] || return 1
+    sum[$m]=$(( ${sum[$m]:-0} + p ))
+  done <<<"$found"
+  for m in "${!sum[@]}"; do [ "${sum[$m]}" = 0 ] || echo "$m ${sum[$m]}"; done
+}
+
+# admin_of <worktree path>: the workspace's admin dir of that worktree (.git/worktrees/<id>, where its members' git
+# dirs live under modules/), found by its gitdir file; nothing when git no longer has one.
+admin_of() {
+  local common d
+  common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+  for d in "$common"/worktrees/*/; do
+    d=${d%/}
+    [ "$(cat "$d/gitdir" 2>/dev/null)" = "$1/.git" ] && { printf '%s' "$d"; return 0; }
+  done
+  return 0
+}
+
+discard() {
+  local name="" confirm="" wt="" gone="" admin="" n="" m dir u p any="" sep="" out branch expect
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --confirm) confirm=1; shift ;;
+      -*) refuse "discard: unknown option $1 (./stack discard <name> [--confirm])" ;;
+      *) [ -z "$name" ] || refuse "discard takes one name (got '$name' and '$1')"; name=$1; shift ;;
+    esac
+  done
+  pg_name "$name"
+  branch="playground/$name"
+  wt=$(git -C "$ROOT" worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0==b{print w; exit}')
+  # Its folder deleted by hand: git still lists the worktree (its admin dir, with the members' git dirs, remains until
+  # a prune). Discard finishes from here: the orphan torn down by this checkout's ./stack, that one admin dir removed.
+  if [ -n "$wt" ] && [ ! -d "$wt" ]; then gone=$wt wt=""; admin=$(admin_of "$gone"); fi
+  expect="$(worktrees_dir)/worktree-playground-$name"
+  # The root left on a detached HEAD, its folder deleted: git lists it at its path, on no branch. Its own entry is
+  # removed too (its HEAD's commits counted first); one on another branch is no longer only a playground (below).
+  if [ -z "$wt$gone" ]; then
+    p=$(listed_at "$expect") || refuse "can't read git's worktree list: nothing discarded"
+    if [ "$(sed -n 2p <<<"$p")" = detached ] && [ ! -d "$(sed -n 1p <<<"$p")" ]; then
+      gone=$(sed -n 1p <<<"$p"); admin=$(admin_of "$gone")
+    fi
+  fi
+  if [ -z "$wt" ] && [ -d "$expect" ]; then
+    refuse "$expect is on $(git -C "$expect" branch --show-current 2>/dev/null || echo '?'), not $branch: no longer only a playground"
+  fi
+  if [ -n "$wt" ]; then
+    for m in "${MEMBERS[@]}"; do
+      [ -e "$wt/$m/.git" ] || continue
+      [ "$(git -C "$wt/$m" branch --show-current)" = "$branch" ] \
+        || refuse "$m in $wt is on $(git -C "$wt/$m" branch --show-current || echo '?'), not $branch: no longer only a playground"
+    done
+  fi
+  n=$(instance_of "${wt:-${gone:-$expect}}")
+
+  # What would be lost: per repo of the worktree; with its folder gone, the commits its git dirs still hold.
+  out='{"would_lose": {'
+  if [ -n "$wt" ]; then
+    for m in . "${MEMBERS[@]}"; do
+      dir="$wt/$m"; [ "$m" = . ] && dir=$wt
+      [ "$m" = . ] || [ -e "$dir/.git" ] || continue
+      u=$(lost "$dir" "$([ "$m" = . ] && echo 1 || echo 0)") || refuse "can't read what discarding $name would lose in $m: nothing discarded"
+      read -r u p <<<"$u"
+      [ "$u" = 0 ] && [ "$p" = 0 ] && continue
+      any=1; out+="$sep$(js "$m"): {\"uncommitted\": $u, \"unpushed\": $p}"; sep=", "
+      [ "$p" = 0 ] || log "would lose, in $m: $p commit(s) on no remote"
+      [ "$u" = 0 ] || log "would lose, in $m: $u uncommitted path(s)"
+    done
+  else
+    u=$(gone_lost "$admin" "$branch") || refuse "can't read what discarding $name would lose: nothing discarded"
+    while read -r m p; do
+      [ -n "$m" ] || continue
+      any=1; out+="$sep$(js "$m"): {\"uncommitted\": 0, \"unpushed\": $p}"; sep=", "
+      log "would lose, in $m: $p commit(s) on no remote"
+    done <<<"$u"
+  fi
+  if [ -n "$any" ] && [ -z "$confirm" ]; then
+    log "refused: discarding $name loses the work above; ./stack discard $name --confirm discards it anyway"
+    printf '%s}}\n' "$out"; return 3
+  fi
+
+  if [ -n "$n" ]; then
+    # Its own ./stack (the worktree's code made the instance); with the worktree gone, the main checkout's tears the
+    # orphan down. The owner file goes with the teardown; one a stack left behind goes here.
+    dir=${wt:-$ROOT}
+    mark "Stop instance $n"
+    (cd "$dir" && ./stack stop --instance "$n") >&2 || { mark_failed "Stop instance $n" $?; return 1; }
+    mark "Tear down instance $n"
+    (cd "$dir" && ./stack teardown --instance "$n") >&2 || { mark_failed "Tear down instance $n" $?; return 1; }
+    [ "$(owner_of "$n")" != "$(readlink -f "${wt:-${gone:-$expect}}" 2>/dev/null || echo "${wt:-${gone:-$expect}}")" ] \
+      || rm -f "$STATE/i$n/owner"
+  fi
+  if [ -n "$wt" ]; then
+    mark "Remove the worktree"
+    git -C "$ROOT" worktree remove --force "$wt" >&2 || { mark_failed "Remove the worktree" 1; return 1; }
+  elif [ -n "$gone" ]; then
+    # Only this worktree's entry: a plain `git worktree prune` would also drop other deleted worktrees' git dirs, and
+    # the commits their members hold.
+    mark "Remove the worktree"
+    if [ -n "$admin" ]; then rm -rf -- "$admin" || { mark_failed "Remove the worktree" 1; return 1; }; fi
+  fi
+  mark "Delete the branches"
+  for m in . "${MEMBERS[@]}"; do
+    [ "$m" = . ] || checked_out "$m" || continue
+    ! git -C "$ROOT/$m" show-ref -q --verify "refs/heads/$branch" \
+      || git -C "$ROOT/$m" branch -q -D "$branch" >&2 || { mark_failed "Delete the branches" 1; return 1; }
+  done
+  printf '{"discarded": {"name": %s, "path": %s, "instance": %s}}\n' "$(js "$name")" \
+    "$(if [ -n "$wt$gone" ]; then js "${wt:-$gone}"; else echo null; fi)" "${n:-null}"
 }
 
 # land: commit the members' pointers, nothing else. update pulls every member on its own branch,
@@ -351,6 +794,8 @@ land() {
 case $VERB in
   update) main_only; set +e; update; exit $? ;;
   land) main_only; set +e; land "${@:2}"; exit $? ;;
+  clone) main_only; set +e; clone "${@:2}"; exit $? ;;
+  discard) main_only; set +e; discard "${@:2}"; exit $? ;;
 esac
 
 # --- Check the host (bootstrap and start), read only --------------------------------------------
