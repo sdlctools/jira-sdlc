@@ -183,13 +183,14 @@ the skill uses these verbs instead of sub-agents.
 | Set or clear a grant | the issue's grants (`grant`) | `user` |  |  |
 | Move an issue to Done | Jira, by the user; an agent with the user's per-issue `done` grant (`GRANTED`), or the lead under away mode's "Done" box: `jira.sh --role R issue transition KEY --to <Done>`, after reading the box in `whoami` (the app has no endpoint for it, so nothing but that read checks it) | `user` |  |  |
 | Update the stations after a landing | `./stack update` in each main checkout (PC2: `ssh pc2 'bash -lc "…"'`), a stack contract verb (item 410): it fetches first and, while a service the new code needs restarted runs work a restart would kill (Dagster: JSW-97, `pipeline/busy.py`: syncs, liveness, statuscheck and stations' pulls don't count; skill runs, instance ops, setup/story actions and landings do, queued too), pulls nothing and exits 3 naming it (`{"busy": …}`; 4 when that can't be read): run it again once that is done. Otherwise it pulls, installs, migrates and restarts what needs it; its last line is `{"updated": …}` | `cmd` |  |  |
-| Make or remove a playground from a terminal | `./stack clone <name>` / `./stack discard <name> [--confirm]` in the main checkout (item 410: no plugin, no app), or `repos.sh playground <name>`, which runs the clone and adds jira-sdlc's part; the app's instances sync adopts a terminal's playground (its page, chat, Convert, Discard) and marks one discarded from a terminal gone | `cmd` |  |  |
+| Make or remove a playground from a terminal | `./stack clone <name>` / `./stack discard <name> [--confirm]` in the main checkout (item 410: no plugin, no app), or `repos.sh playground <name>`, which runs the clone, adds jira-sdlc's part and starts the instance (`./stack start --instance N`, JSW-133); the app's instances sync adopts a terminal's playground (its page, chat, Convert, Discard) and marks one discarded from a terminal gone | `cmd` |  |  |
 
 ## Instances
 
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
-| Read an instance, its N, its owner | `cmd`: `instance.sh lookup --checkout W --conf C`; the Instances tab | `cmd` |  |  |
+| Read an instance, its N, its owner | `cmd`: `./stack status --instance auto` in the worktree (stack contract 3, JSW-133: its first line, `instance: N (owner: <path>)` or `instance: none`); the Instances tab | `cmd` |  |  |
+| Give a worktree its instance, or free it, from a terminal | `cmd`: `./stack start --instance auto --kind issue` (or `job`) in the worktree takes the lowest free N of the kind's range (the one it holds, on a rerun); `./stack stop --instance auto`, then `./stack teardown --instance auto`, frees it. No claim or release verb, no hook for a stack project: the executor's step 1a and the reviewer's cleanup run these | `cmd` |  |  |
 | Refresh the instances | `POST projects/<p>/instances/` (`sync`) | `API` |  |  |
 | Start, stop, tear down | `POST projects/<p>/instances/<id>/ops/` `{action}` (`command`) | `API` | `instance_ops.queue_op(row, "stop", by=…)` | 40 |
 | Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command`, and a per-issue `wipe` grant or, for the lead, away mode's "Wipe" box | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
