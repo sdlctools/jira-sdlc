@@ -60,7 +60,7 @@ mkdir -p "$M/stack.d"; cp "$WS/stack" "$M/stack"; cp "$WS/stack.d/resources.conf
 git -C "$M" add -A; git -C "$M" commit -qm ws; git -C "$M" push -q -u origin development 2>/dev/null
 git -C "$M/jira-sdlc-web" switch -q development; mkdir -p "$M/jira-sdlc-web/frontend/node_modules"
 
-ws() { (cd "$M" && CF_WORKTREES_DIR="$L/wts" ./stack "$@" 2>"$L/err"); }
+ws() { (cd "$M" && CF_WORKTREES_DIR="${XWTS:-$L/wts}" ./stack "$@" 2>"$L/err"); }
 last() { printf '%s\n' "$1" | tail -1; }
 owners() { grep -lx "$1" "$S"/i*/owner 2>/dev/null | sed 's|.*/i\([0-9]*\)/owner|\1|' | paste -sd' ' -; }
 nowners() { ls "$S"/i*/owner 2>/dev/null | wc -l | tr -d ' '; }
@@ -85,6 +85,24 @@ is "  …its worktree and branch taken back, no N held" \
   "$([ -e "$(wt eleven)" ] && echo wt):$(git -C "$M" branch --list playground/eleven):$(listed eleven):$(owners "$(wt eleven)")" "::0:"
 grep -lx "$OTHER" "$S"/i*/owner | xargs rm -f
 is "  …(the other checkout's removed, the homes as they were)" "$(nowners)" "$before"
+
+# Review run 698: a path git still lists (an older worktree, its folder deleted: here a playground converted to an
+# issue, its branches renamed, with an unpushed member commit) is never a clone's to remove.
+ws clone conv >/dev/null; WC=$(wt conv)
+git -C "$WC/jira-sdlc-web" commit -q --allow-empty -m issue-work; SHA=$(git -C "$WC/jira-sdlc-web" rev-parse HEAD)
+git -C "$WC/jira-sdlc-web" branch -q -m playground/conv feature/XX-1-conv; git -C "$WC" branch -q -m playground/conv feature/XX-1-conv
+ADM="$M/.git/worktrees/worktree-playground-conv"; rm -rf "$WC"
+kept() { echo "$(git -C "$M" worktree list | grep -c 'playground-conv .*feature/XX-1-conv'):$(git --git-dir="$ADM/modules/jira-sdlc-web" --work-tree="$ADM/modules/jira-sdlc-web" cat-file -t "$SHA" 2>&1)"; }
+out=$(ws clone conv); rc=$?
+is "review run 698: the path still listed, clone refuses (exit 2) before making anything, naming it" \
+  "$rc:$out:$(grep -c "git still lists a worktree at $WC" "$L/err")" "2::1"
+is "  …the older worktree's entry and its member's unpushed commit kept" "$(kept)" 1:commit
+is "  …no playground/conv branch made" "$(git -C "$M" branch --list playground/conv)" ""
+out=$(ws clone conv --base nope); rc=$?
+is "review run 698: one whose fetch would fail, refused the same, the entry and the commit kept" "$rc:$(kept)" 2:1:commit
+out=$(ws clone fetchfail --base nope); rc=$?
+is "a failed fetch, nothing listed there: exit 1, nothing made" \
+  "$rc:$([ -e "$(wt fetchfail)" ] && echo wt):$(git -C "$M" branch --list playground/fetchfail):$(listed fetchfail)" "1:::0"
 
 echo "== discard, the folder deleted by hand"
 gone() { # gone <name> <member> <git commands in it>: a clone, a commit in the member, its folder deleted
@@ -122,6 +140,12 @@ out=$(ws discard fifteen); rc=$?
 is "the root detached: its commit counted (exit 3)" "$rc:$(last "$out")" '3:{"would_lose": {".": {"uncommitted": 0, "unpushed": 1}}}'
 out=$(ws discard fifteen --confirm); rc=$?
 is "  …--confirm removes its own git entry" "$rc:$(listed fifteen):$(ls "$M/.git/worktrees" | grep -c fifteen)" 0:0:0
+ws clone dotdot >/dev/null
+git -C "$(wt dotdot)" switch -q --detach; git -C "$(wt dotdot)" commit -q --allow-empty -m detached-root; rm -rf "$(wt dotdot)"
+out=$(XWTS="$L/wts/../wts" ws discard dotdot); rc=$?
+is "WORKTREES_DIR with ..: the detached root found, its commit counted (exit 3)" "$rc:$(last "$out")" '3:{"would_lose": {".": {"uncommitted": 0, "unpushed": 1}}}'
+out=$(XWTS="$L/wts/../wts" ws discard dotdot --confirm); rc=$?
+is "  …--confirm removes its own git entry" "$rc:$(listed dotdot)" 0:0
 gone ten lib 'true'
 git init -q --bare "$M/.git/worktrees/worktree-playground-ten/modules/stray"
 out=$(ws discard ten --confirm); rc=$?

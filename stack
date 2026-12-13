@@ -398,15 +398,46 @@ remote_has() {
   case $rc in 0) return 0 ;; 2) return 1 ;; *) return 2 ;; esac
 }
 
-CL_WT="" CL_BRANCH=""
-# clone_undo: take back what a failed make made (the worktree holds its members' git dirs; nothing was pushed). Never a
-# blanket `git worktree prune` (see discard): only this worktree's admin dir.
+CL_WT="" CL_BRANCH="" CL_ADDED=""
+# clone_undo: take back what this clone's own `git worktree add` made, nothing else (nothing was pushed): the worktree
+# there, with its members' git dirs, and the branch. A clone that failed before the add (its fetch) made nothing. Its
+# entry is its own: clone refused a path git already listed, and a folder there. Never a blanket `git worktree prune`
+# (see discard).
 clone_undo() {
-  local admin
-  if ! git -C "$ROOT" worktree remove --force "$CL_WT" >/dev/null 2>&1; then
-    admin=$(admin_of "$CL_WT"); rm -rf -- "$CL_WT"; [ -z "$admin" ] || rm -rf -- "$admin"
+  local admin p
+  [ -n "$CL_ADDED" ] || return 0
+  p=$(listed_at "$CL_WT") || return 0   # can't tell what is there: touch nothing
+  if [ -n "$p" ]; then
+    if ! git -C "$ROOT" worktree remove --force "$CL_WT" >/dev/null 2>&1; then
+      admin=$(admin_of "$(sed -n 1p <<<"$p")"); rm -rf -- "$CL_WT"; [ -z "$admin" ] || rm -rf -- "$admin"
+    fi
+  else
+    rm -rf -- "$CL_WT"   # what a failed add left without an entry (the path was free before it)
   fi
-  git -C "$ROOT" branch -q -D "$CL_BRANCH" >/dev/null 2>&1 || true
+  git -C "$ROOT" branch -q -D "$CL_BRANCH" >/dev/null 2>&1 || true   # the add makes it, refused or not; one already there was refused
+}
+
+# norm_path <path>: <path> with its folder's symlinks and .. resolved (cd -P), its last part as named; as given when its
+# folder doesn't exist. Paths compare normalised: WORKTREES_DIR may be written with .. or through a symlink.
+norm_path() {
+  local d
+  if d=$(cd -P -- "$(dirname -- "$1")" 2>/dev/null && pwd); then printf '%s/%s' "${d%/}" "$(basename -- "$1")"
+  else printf '%s' "$1"; fi
+}
+
+# listed_at <path>: the worktree git lists at <path> (both normalised) as git names it, and on a second line "detached"
+# when it's on no branch; nothing when git lists none there. 1 when git's list can't be read.
+listed_at() {
+  local want list line w="" det=""
+  want=$(norm_path "$1")
+  list=$(git -C "$ROOT" worktree list --porcelain) || return 1
+  while IFS= read -r line; do
+    case $line in
+      "worktree "*) [ -z "$w" ] || break; [ "$(norm_path "${line#worktree }")" != "$want" ] || w=${line#worktree } ;;
+      detached) [ -z "$w" ] || det=detached ;;
+    esac
+  done <<<"$list"
+  [ -z "$w" ] || printf '%s\n%s\n' "$w" "$det"
 }
 
 # make_playground <base> <member bases…>: the worktree on playground/<name> from origin/<base>, then each member on it
@@ -414,6 +445,7 @@ clone_undo() {
 make_playground() {
   local base=$1 m mb
   git -C "$ROOT" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" || { echo "can't fetch origin/$base" >&2; return 1; }
+  CL_ADDED=1   # from here a failure has things of this clone's own to take back (clone_undo)
   git -C "$ROOT" worktree add -q --no-track -b "$CL_BRANCH" "$CL_WT" "refs/remotes/origin/$base" || return 1
   git -C "$CL_WT" submodule update -q --init --recursive || return 1
   for m in "${MEMBERS[@]}"; do
@@ -426,7 +458,7 @@ make_playground() {
 }
 
 clone() {
-  local name="" base="" wtdir m n rc after=0
+  local name="" base="" wtdir m n rc after=0 p
   while [ $# -gt 0 ]; do
     case $1 in
       --base) [ $# -ge 2 ] || refuse "--base needs a branch"; base=$2; shift 2 ;;
@@ -443,6 +475,11 @@ clone() {
   [ -d "$wtdir" ] || refuse "the worktrees folder $wtdir doesn't exist: create it, or set CF_WORKTREES_DIR (or WORKTREES_DIR in stack.d/resources.conf)"
   CL_WT="$wtdir/worktree-playground-$name"
   [ ! -e "$CL_WT" ] || refuse "$CL_WT already exists: pick another name, or discard that playground"
+  # A path git still lists (an older worktree whose folder was deleted: a converted playground, an issue's) is refused
+  # before anything is made: git would refuse the add anyway, after making the branch, and the worktree there, with
+  # its members' git dirs and their commits, isn't this clone's to remove.
+  p=$(listed_at "$CL_WT") || refuse "can't read git's worktree list: nothing made"
+  [ -z "$p" ] || refuse "git still lists a worktree at $CL_WT ($(sed -n 1p <<<"$p"), its folder gone): it isn't this clone's; pick another name, or remove that worktree first (git worktree list)"
   for m in . "${MEMBERS[@]}"; do
     [ "$m" = . ] || checked_out "$m" || refuse "$m isn't checked out in the main checkout (git submodule update --init $m)"
     ! git -C "$ROOT/$m" show-ref -q --verify "refs/heads/$CL_BRANCH" || refuse "the branch $CL_BRANCH already exists in $m"
@@ -452,6 +489,7 @@ clone() {
   n=$(free_n) || refuse "no free instance in PLAYGROUND_RANGE $PLAYGROUND_RANGE: discard a playground first"
 
   mark "Make the worktree"
+  CL_ADDED=""
   if ! make_playground "$base" >&2; then
     clone_undo; mark_failed "Make the worktree" 1; return 1
   fi
@@ -579,8 +617,10 @@ discard() {
   # The root left on a detached HEAD, its folder deleted: git lists it at its path, on no branch. Its own entry is
   # removed too (its HEAD's commits counted first); one on another branch is no longer only a playground (below).
   if [ -z "$wt$gone" ]; then
-    gone=$(git -C "$ROOT" worktree list --porcelain | awk -v w="$expect" '/^worktree /{p=substr($0,10)} $0=="detached" && p==w {print p; exit}')
-    if [ -n "$gone" ] && [ ! -d "$gone" ]; then admin=$(admin_of "$gone"); else gone=""; fi
+    p=$(listed_at "$expect") || refuse "can't read git's worktree list: nothing discarded"
+    if [ "$(sed -n 2p <<<"$p")" = detached ] && [ ! -d "$(sed -n 1p <<<"$p")" ]; then
+      gone=$(sed -n 1p <<<"$p"); admin=$(admin_of "$gone")
+    fi
   fi
   if [ -z "$wt" ] && [ -d "$expect" ]; then
     refuse "$expect is on $(git -C "$expect" branch --show-current 2>/dev/null || echo '?'), not $branch: no longer only a playground"
