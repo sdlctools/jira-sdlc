@@ -46,6 +46,10 @@ git -C "$L/libsrc" commit -q --allow-empty -m lib; git -C "$L/libsrc" remote add
 git -C "$L/libsrc" push -q origin development 2>/dev/null
 git -C "$L/libsrc" switch -q -c trunk; git -C "$L/libsrc" commit -q --allow-empty -m trunk; git -C "$L/libsrc" push -q origin trunk 2>/dev/null
 TRUNK=$(git -C "$L/libsrc" rev-parse HEAD)
+# and a release tag on a commit no remote branch holds (as jira-sdlc-plugin's v0.8.1-lab.8): never a playground's work
+git -C "$L/libsrc" switch -q -c release; git -C "$L/libsrc" commit -q --allow-empty -m release-only
+git -C "$L/libsrc" tag v9.9.9-lab.1; git -C "$L/libsrc" push -q origin v9.9.9-lab.1 2>/dev/null
+git -C "$L/libsrc" switch -q trunk; git -C "$L/libsrc" branch -q -D release
 
 # the workspace
 git init -q --bare -b development "$L/ws.git"; git init -q -b development "$L/main"; M="$L/main"
@@ -105,6 +109,19 @@ is "review run 694, 2: a member's commit on a detached HEAD counted (exit 3)" "$
 gone eight lib 'git switch -q -c side && git commit -q --allow-empty -m side'
 out=$(ws discard eight); rc=$?
 is "review run 694, 2: a member's commit on another branch counted (exit 3)" "$rc:$(last "$out")" "3:$LIB"
+gone twelve lib 'true'
+out=$(ws discard twelve); rc=$?
+is "review run 696: untouched, a commit held only by a tag isn't counted, discard exits 0" "$rc:$(last "$out" | jq -r 'keys[0]')" 0:discarded
+gone fourteen lib 'echo x > stashed.txt && git add stashed.txt && git stash -q'
+out=$(ws discard fourteen); rc=$?
+is "a member's stash counted (exit 3)" "$rc:$(last "$out" | jq -r '.would_lose.lib.unpushed > 0')" 3:true
+ws discard fourteen --confirm >/dev/null
+ws clone fifteen >/dev/null
+git -C "$(wt fifteen)" switch -q --detach; git -C "$(wt fifteen)" commit -q --allow-empty -m detached-root; rm -rf "$(wt fifteen)"
+out=$(ws discard fifteen); rc=$?
+is "the root detached: its commit counted (exit 3)" "$rc:$(last "$out")" '3:{"would_lose": {".": {"uncommitted": 0, "unpushed": 1}}}'
+out=$(ws discard fifteen --confirm); rc=$?
+is "  …--confirm removes its own git entry" "$rc:$(listed fifteen):$(ls "$M/.git/worktrees" | grep -c fifteen)" 0:0:0
 gone ten lib 'true'
 git init -q --bare "$M/.git/worktrees/worktree-playground-ten/modules/stray"
 out=$(ws discard ten --confirm); rc=$?
@@ -112,6 +129,10 @@ is "a git dir matching no member's name refuses (exit 2), even with --confirm" \
   "$rc:$(listed ten):$(grep -c 'modules/stray matches no member' "$L/err")" 2:1:1
 
 echo "== discard, the folder there"
+ws clone sixteen >/dev/null
+is "  (the member's git dir has the release tag)" "$(git -C "$(wt sixteen)/lib" tag --list v9.9.9-lab.1)" v9.9.9-lab.1
+out=$(ws discard sixteen); rc=$?
+is "review run 696: untouched, a commit held only by a tag isn't counted, discard exits 0" "$rc:$(last "$out" | jq -r 'keys[0]')" 0:discarded
 ws clone nine >/dev/null
 (cd "$(wt nine)/lib" && git switch -q -c side && git commit -q --allow-empty -m side && git switch -q playground/nine)
 out=$(ws discard nine); rc=$?
