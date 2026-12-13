@@ -594,7 +594,7 @@ gone_lost() {
       name=$(member_name "$p")
       if [ "$rel" = "$name" ] || [[ $rel == "$name/modules/"* ]]; then m=$p; break; fi
     done
-    [ -n "$m" ] || { echo "the git dir modules/$rel matches no member's name in .gitmodules" >&2; return 1; }
+    [ -n "$m" ] || { echo "the git dir modules/$rel matches no submodule's name in .gitmodules" >&2; return 1; }
     p=$(member_unpushed --git-dir="$d" --work-tree="$d") || return 1
     [[ $p =~ ^[0-9]+$ ]] || return 1
     sum[$m]=$(( ${sum[$m]:-0} + p ))

@@ -154,8 +154,8 @@ is "  …--confirm removes its own git entry" "$rc:$(listed dotdot)" 0:0
 gone ten lib 'true'
 git init -q --bare "$M/.git/worktrees/worktree-playground-ten/modules/stray"
 out=$(ws discard ten --confirm); rc=$?
-is "a git dir matching no member's name refuses (exit 2), even with --confirm" \
-  "$rc:$(listed ten):$(grep -c 'modules/stray matches no member' "$L/err")" 2:1:1
+is "a git dir matching no submodule's name refuses (exit 2), even with --confirm" \
+  "$rc:$(listed ten):$(grep -c 'modules/stray matches no submodule' "$L/err")" 2:1:1
 
 echo "== discard, the folder there"
 ws clone sixteen >/dev/null
