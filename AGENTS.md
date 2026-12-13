@@ -8,7 +8,7 @@ other.
 
 | Member | Repository | What it is | Its own rules |
 | -- | -- | -- | -- |
-| `jira-sdlc-plugin/` | `sdlctools/jira-sdlc-tools` (public) | the jira-sdlc Claude Code plugin marketplace: the assigner, executor and reviewer skills, `jst-install`, and their scripts | `jira-sdlc-plugin/AGENTS.md` |
+| `jira-sdlc-plugin/` | `sdlctools/jira-sdlc-tools` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
 | `jira-sdlc-machines/` | `sdlctools/jira-sdlc-machines` | **Settle**: the declared state machines (ordered rules over named facts, idea 24), their JS engine, the XState and SCXML generators, the agreement test, a shadow driver and the simulator (`npm run sim`, 127.0.0.1:8890). The machines' definitions move into the plugin with the conversion issue; Settle keeps the engine and the tools | `jira-sdlc-machines/README.md` |
 
@@ -53,6 +53,31 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 (secret `JSW_WEB_READ_TOKEN`). The app's API as `jsw.sh` calls it is `jira-api-reference.md` §14; hub to station,
 `jira-sdlc-web/docs/stations.md`. The app also reads Claude Code's transcript folders
 (`~/.claude/projects/<encoded path>`) and the Muse store, in its conversation sync.
+
+## The stack: this workspace's instances
+
+Every checkout of this workspace runs its own copy of the app through `./stack`, the stack plugin's contract 3
+(`jira-sdlc-plugin/plugins/stack/skills/_shared/contract.md`; this workspace moved to it with JSW-133):
+
+- **`./stack`** (the root) hands every instance verb to `jira-sdlc-web/stack` (the whole app is that member, which has
+  its own `./stack` and `stack.d/`, contract 3 too, for the member cloned alone; it checks the host). The root has the
+  main checkout's verbs, over the members: `clone <name>` / `discard <name>` (a playground) and `update`, the stack
+  plugin's `stack.d/main.sh` copied unchanged with the root's hooks, and the workspace's own `land`.
+  `stack.d/README.md` says what it decided; `stack.d/check-main-verbs.sh` checks clone, discard and update.
+- **`stack.d/STACK.md`** is the survey's document (under `.jst/` until JSW-133): the decisions the stack is built from, and
+  its `Members:` line, the one place `./stack`, the trial and `/stack:build` read the members from.
+- **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
+  lowest free N of `ISSUE_RANGE` (64-127) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
+  `./stack status --instance auto` names it; `./stack stop --instance auto` then `./stack teardown --instance auto`
+  frees it. A job takes `--kind job` (192-223), a playground its N from `clone` (128-191). There are no hooks: the
+  executor's step 1a, the reviewer's cleanup, the QA skill and the web app run these verbs themselves
+  (`.jst/bootstrap.sh` and `.jst/teardown.sh` are gone).
+- **`/stack:survey` and `/stack:build`** regenerate it: run them from this checkout's plugin
+  (`claude --plugin-dir jira-sdlc-plugin/plugins/stack`), or from the app's Stack tab. They never push: each commits on
+  a local branch (`stack/survey`, `stack/build`, members first), which jira-sdlc delivers (`repos.sh deliver`, the
+  Stack tab's runs do it) as PRs into `development`. `/stack:build` ends with the trial (the stack plugin's
+  `stack-trial.sh --ref <sha>`, from the main checkout): the instance's whole lifecycle, then clone, discard and update
+  in a scratch main checkout.
 
 ## Working in the workspace
 
@@ -136,7 +161,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 
 |  | Command | Notes |
 | -- | -- | -- |
-| Web app | `./stack start` from the workspace root (`status`, `stop`, `logs <svc>`; `./stack help` lists every verb) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
+| Web app | `./stack start` from the workspace root (`status`, `stop`, `logs <svc>`; `./stack help` lists every verb); in a worktree, `./stack start --instance auto --kind issue` (*The stack*, above) | API :8590, Dagster :8690, frontend :8790, Postgres :53190 (`stack.d/resources.conf`); data under `jira-sdlc-web/data/` (gitignored: transcript copies, backups) |
 | Web tests | `cd jira-sdlc-web/backend/server && ../../venv/bin/pytest -q`; `cd jira-sdlc-web/frontend && yarn test:run && yarn lint && yarn build` | `jira-sdlc-web/README.md` has the rest |
 | Plugin checks | `claude plugin validate .`, `bash scripts/check-skill-size.sh`, `check-contracts.sh`, `check-repos.sh`, `check-machine.sh` (the story machine, JSW-86; `--bash32` reruns it under bash 3.2 in Docker), `check-doc-links.sh`, … from `jira-sdlc-plugin/` | `jira-sdlc-plugin/AGENTS.md` → *Validating a change* says which to run for what. On the hub, `check-mermaid.sh` and `render-diagrams.sh` fail every block (mermaid-cli's puppeteer has no Chrome of its own there): run them with `PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome` |
 | Members' updates | skills' work: the lander (above), then `./stack update`; by hand: `./stack update`, then `./stack land --push` | `update` runs in the main checkout only: pull, install, migrate, restart what changed. `./stack land` records hand-made member changes' pointers (`land <members>: …`: not lander commits, `repos.sh land --check` refuses them) |
@@ -148,6 +173,7 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 
 | Question | Read |
 | -- | -- |
+| This workspace's stack, its instances, regenerating it | *The stack* above, `stack.d/STACK.md`, `stack.d/README.md`, `jira-sdlc-plugin/plugins/stack/README.md` and its `skills/_shared/contract.md` |
 | What the plugin does, its concepts, the three skills end to end | `jira-sdlc-plugin/plugins/jira-sdlc/README.md`, `jira-sdlc-plugin/docs/task-lifecycle/` |
 | The branching and release process, CI | `jira-sdlc-plugin/docs/process/SDLC.md`, `docs/process/CI.md` |
 | A project's `.jst/` keys, reading config safely | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/project-config.md` |

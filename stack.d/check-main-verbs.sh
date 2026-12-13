@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# stack.d/check-main-verbs.sh: regression checks for the workspace ./stack's clone and discard (stack contract 2,
-# JSW-129), in a scratch workspace: the real ./stack and stack.d/resources.conf, two members (jira-sdlc-web, whose
+# stack.d/check-main-verbs.sh: regression checks for the workspace ./stack's clone and discard (stack contract 3,
+# JSW-129, JSW-133), in a scratch workspace: the real ./stack and stack.d/resources.conf, two members (jira-sdlc-web, whose
 # ./stack is a fake that records N in its owner file; lib, a submodule named libname, its .gitmodules branch trunk), a
-# scratch HOME (the real instance homes are never touched), faked uv/node/yarn. The host check runs for real (Docker).
+# vendor, a submodule that isn't on stack.d/STACK.md's Members: line), a
+# scratch HOME (the real instance homes are never touched), faked uv/node/yarn. The root's clone, discard and update are
+# its stack.d/main.sh (the stack plugin's example's) with its hooks; the host check is the member's (faked here).
 #
 #   bash stack.d/check-main-verbs.sh [<workspace>]     (default: this checkout)
 #
@@ -56,11 +58,14 @@ git init -q --bare -b development "$L/ws.git"; git init -q -b development "$L/ma
 git -C "$M" remote add origin "$L/ws.git"
 git -C "$M" submodule add -q -b development "$L/web.git" jira-sdlc-web 2>/dev/null
 git -C "$M" submodule add -q --name libname -b trunk "$L/lib.git" lib 2>/dev/null
-mkdir -p "$M/stack.d"; cp "$WS/stack" "$M/stack"; cp "$WS/stack.d/resources.conf" "$M/stack.d/"
+# vendor: a vendored library, not a member (stack contract 3): clone never initialises it
+git -C "$M" submodule add -q -b development "$L/lib.git" vendor 2>/dev/null
+mkdir -p "$M/stack.d"; cp "$WS/stack" "$M/stack"; cp "$WS/stack.d/"{resources.conf,lib.sh,main.sh} "$M/stack.d/"
+printf '# Stack: scratch\n\nMembers: jira-sdlc-web lib\n' > "$M/stack.d/STACK.md"
 git -C "$M" add -A; git -C "$M" commit -qm ws; git -C "$M" push -q -u origin development 2>/dev/null
 git -C "$M/jira-sdlc-web" switch -q development; mkdir -p "$M/jira-sdlc-web/frontend/node_modules"
 
-ws() { (cd "$M" && CF_WORKTREES_DIR="${XWTS:-$L/wts}" ./stack "$@" 2>"$L/err"); }
+ws() { (cd "$M" && STACK_WORKTREES_DIR="${XWTS:-$L/wts}" ./stack "$@" 2>"$L/err"); }
 last() { printf '%s\n' "$1" | tail -1; }
 owners() { grep -lx "$1" "$S"/i*/owner 2>/dev/null | sed 's|.*/i\([0-9]*\)/owner|\1|' | paste -sd' ' -; }
 nowners() { ls "$S"/i*/owner 2>/dev/null | wc -l | tr -d ' '; }
@@ -71,6 +76,7 @@ echo "== clone"
 out=$(ws clone one); rc=$?
 is "clone: exit 0, the lowest free N of PLAYGROUND_RANGE" "$rc:$(last "$out" | jq -r .playground.instance)" 0:128
 is "  …a member named unlike its path, cut from its own .gitmodules branch (read by its name)" "$(git -C "$(wt one)/lib" rev-parse HEAD)" "$TRUNK"
+is "  …a submodule not on the Members: line stays uninitialised" "$([ -e "$(wt one)/vendor/.git" ] && echo initialised || echo no)" no
 out=$(FAKE_STEP3=1 ws clone two); rc=$?
 is "a bootstrap step's own exit 3: clone exits 1" "$rc" 1
 is "  …its line valid JSON, naming its one N" "$(last "$out" | jq -r .playground.instance 2>&1)" 129
@@ -149,8 +155,8 @@ is "  …--confirm removes its own git entry" "$rc:$(listed dotdot)" 0:0
 gone ten lib 'true'
 git init -q --bare "$M/.git/worktrees/worktree-playground-ten/modules/stray"
 out=$(ws discard ten --confirm); rc=$?
-is "a git dir matching no member's name refuses (exit 2), even with --confirm" \
-  "$rc:$(listed ten):$(grep -c 'modules/stray matches no member' "$L/err")" 2:1:1
+is "a git dir matching no submodule's name refuses (exit 2), even with --confirm" \
+  "$rc:$(listed ten):$(grep -c 'modules/stray matches no submodule' "$L/err")" 2:1:1
 
 echo "== discard, the folder there"
 ws clone sixteen >/dev/null
@@ -166,6 +172,30 @@ chmod 000 "$(wt four)/jira-sdlc-web/.git"
 out=$(ws discard four --confirm); rc=$?
 chmod 644 "$(wt four)/jira-sdlc-web/.git"
 is "a member that can't be read refuses (exit 2), the worktree stays" "$rc:$(listed four)" 2:1
+
+echo "== update (stack.d/main.sh, with this ./stack's hooks)"
+git -C "$L/websrc" pull -q origin development 2>/dev/null
+printf '{}\n' > "$L/websrc/package.json"; mkdir -p "$L/websrc/frontend"; printf '{}\n' > "$L/websrc/frontend/package.json"
+git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm deps; git -C "$L/websrc" push -q origin development 2>/dev/null
+out=$(ws update); rc=$?
+is "update: the member's new commit pulled, exit 0" "$rc:$(last "$out" | jq -r '.updated.repos | keys | join(",")')" 0:jira-sdlc-web
+is "  …its install hook ran (yarn, the frontend's package.json)" "$(grep -c 'jira-sdlc-web: .*yarn install' "$L/err")" 1
+is "  …nothing restarted (no service runs)" "$(last "$out" | jq -c .updated.restarted)" '[]'
+out=$(cd "$(wt nine)" && ./stack update 2>&1); rc=$?
+is "update from a worktree refuses (exit 2): the main checkout is the common dir's parent" \
+  "$rc:$(grep -c 'is for the main checkout' <<<"$out")" 2:1
+
+echo "== a bad resources.conf is refused before anything (stack contract 3)"
+cp "$M/stack.d/resources.conf" "$L/conf.good"
+sed -i 's/^ISSUE_RANGE=.*/ISSUE_RANGE=60-127/' "$M/stack.d/resources.conf"
+before=$(git -C "$M" worktree list | wc -l)
+for v in "clone bad" "discard nine" "update" "land"; do
+  # shellcheck disable=SC2086
+  out=$(ws $v); rc=$?
+  is "$v: exit 2, the misaligned range named" "$rc:$(grep -c 'ISSUE_RANGE (60-127)' "$L/err")" 2:1
+done
+is "  …nothing made or removed" "$(git -C "$M" worktree list | wc -l):$(git -C "$M" branch --list playground/bad)" "$before:"
+cp "$L/conf.good" "$M/stack.d/resources.conf"
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
