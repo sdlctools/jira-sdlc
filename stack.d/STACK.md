@@ -1,25 +1,29 @@
 # Stack: sdlctools/jira-sdlc
 
 Written by jst-survey on 2026-11-24 from `development` at `9d89b35` (members at their recorded
-commits: `jira-sdlc-web` `93fc703`, `jira-sdlc-plugin` `baff073`).
+commits: `jira-sdlc-web` `93fc703`, `jira-sdlc-plugin` `baff073`). Moved from `.jst/STACK.md` to
+`stack.d/STACK.md` for stack contract 3 (JSW-133), with its members recorded below.
 
 ## What it is
 
-The jira-sdlc workspace. It holds no code of its own, only two members. `jira-sdlc-plugin` is
+The jira-sdlc workspace. It holds no code of its own, only its members. `jira-sdlc-plugin` is
 the jira-sdlc Claude Code plugin: skills plus the bash/PowerShell scripts (`jira.sh`,
 `statuscheck.sh`, `gh.sh`, `repos.sh`). It is a toolchain with nothing listening. `jira-sdlc-web`
 is the web control plane: Django + DRF on Postgres (the read model), Dagster (syncs every
 15 min and a sensor that runs Setup actions), and a React/Vite frontend that proxies `/api`,
 `/admin` and `/static` to Django. The web app runs the sibling plugin member's scripts (`JSW_PLUGIN_ROOT`)
 and parses what they print. It reads every registered project's git, Jira and Claude Code / Muse
-transcripts.
+transcripts. `jira-sdlc-machines` (Settle) holds the state machines' engine and tools; it runs nothing the
+stack starts (its simulator, `npm run sim`, is run by hand).
 
 ## Project type
 
 | | Value | Evidence |
 | -- | -- | -- |
-| Repo layout | `submodules` | `repo_strategy` row: members `jira-sdlc-plugin` (the plugin, a toolchain) and `jira-sdlc-web` (the web app, all services) |
+| Repo layout | `submodules` | `repo_strategy` row: members `jira-sdlc-plugin` (the plugin, a toolchain), `jira-sdlc-web` (the web app, all services) and `jira-sdlc-machines` (Settle, a toolchain). Every submodule in `.gitmodules` is a member |
 | Run pattern | `submodule-workspace` (`spa-api` in `jira-sdlc-web`, plus a Dagster worker) | every service lives in the `jira-sdlc-web` member. The plugin member runs nothing, but an instance uses its scripts |
+
+Members: jira-sdlc-plugin jira-sdlc-web jira-sdlc-machines
 
 ## Components
 
@@ -32,12 +36,14 @@ transcripts.
 | plugin scripts | `jira.sh`, `statuscheck.sh`, `gh.sh` run by the api/dagster as subprocesses | not a service | none | not run by the stack |
 | docs site | `jira-sdlc-plugin/website` (Docusaurus, built from `docs/`) | `npm start` / `npm run build` by hand, CI `docs.yml` | none | not run by the stack (decided) |
 
-The stack already exists: `jira-sdlc-web/stack` (`# controlfreak-stack-contract: 2` since item 410, first copied from
-controlfreak@ada8bed) with `stack.d/lib.sh`, `stack.d/resources.conf` and
-`stack.d/compose.instance.yml`. It has `status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`,
-`restart`, `logs`, each with `--instance N`. An instance's `start` prints its URLs as JSON on
-stdout. There is no stack at the workspace root and no `.jst/bootstrap.sh`. `jst-stack` adds a
-root `./stack` that delegates to `jira-sdlc-web/stack` (see *What the stack needs from the host*).
+The stack exists: `jira-sdlc-web/stack` (`# stack-contract: 3` since JSW-133, first copied from
+controlfreak@ada8bed) with `stack.d/lib.sh`, `stack.d/main.sh`, `stack.d/resources.conf`,
+`stack.d/compose.instance.yml` and its own `stack.d/STACK.md` (`Members: none`). It has `status`, `start`,
+`stop [--infra]`, `teardown`, `bootstrap`, `restart`, `logs`, each with `--instance N|auto`, and the member's own
+`clone`, `discard` and `update`. An instance's `start` ends with `{"instance": N, "urls": {…}}` on stdout. The root
+`./stack` (contract 3) delegates every instance verb to it (see *What the stack needs from the host*), and has the
+workspace's own `clone`, `discard`, `update` and `land`. No per-checkout hook: `.jst/bootstrap.sh` and
+`.jst/teardown.sh` went with JSW-133, and a host runs `./stack start --instance auto --kind issue` itself.
 
 ## Resources in two places
 
@@ -47,7 +53,7 @@ root `./stack` that delegates to `jira-sdlc-web/stack` (see *What the stack need
 | Postgres `jsw_dagster` | in `jsw-postgres` | **own copy**, in the instance's Postgres, **empty** (not copied) | main's run history and queued runs must not run again in an instance |
 | Ports | 127.0.0.1: 8590 api, 8690 dagster, 8790 frontend, 53190 postgres | **own copy** (JSW-30): three loopback ports from the `PORT_BASE` block, named `i<N>.localhost`. Postgres is only on the instance network | browsers resolve `*.localhost` to loopback themselves, and a name per instance keeps its session cookie its own (until JSW-30: the same port numbers on the network's gateway 10.231.N.1) |
 | Docker network | none (host) | **own copy**: bridge `jsw-net-i<N>`, 10.231.N.0/24, gateway 10.231.N.1 | the instance's Postgres lives on it |
-| Env file | `jira-sdlc-web/backend/.env.local` (ignored, from `backend/.env.local.example`) | **own copy**: `$H/env` (`H=~/.local/state/jsw/i<N>`, or `JSW_INSTANCE_HOME`), written by the stack: generated `POSTGRES_PASSWORD` and `DJANGO_SECRET_KEY` once (kept until `teardown`), and the instance's hosts and origins (the address keys) rewritten at every start, every other line kept. Only `JSW_UI_CHECK_USER`/`_PASSWORD` are read from main's `.env.local` (through the environment, never argv) | no secret is shared, and the values are the instance's own |
+| Env file | `jira-sdlc-web/backend/.env.local` (ignored, from `backend/.env.local.example`) | **own copy**: `$H/env` (`H=~/.local/state/jsw/i<N>`, or `STACK_INSTANCE_HOME`), written by the stack: generated `POSTGRES_PASSWORD` and `DJANGO_SECRET_KEY` once (kept until `teardown`), and the instance's hosts and origins (the address keys) rewritten at every start, every other line kept. Only `JSW_UI_CHECK_USER`/`_PASSWORD` are read from main's `.env.local` (through the environment, never argv) | no secret is shared, and the values are the instance's own |
 | UI-check staff user | in main's DB if made by hand | created or updated at every start from main's `JSW_UI_CHECK_*` (skipped when unset) | a browser check can log in |
 | Python venv | `jira-sdlc-web/venv` (Python 3.14, `uv venv`) | **own copy**: the worktree's `jira-sdlc-web/venv`, made at bootstrap with `uv venv --python 3.14` and `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt` (hard links from uv's cache) | the user's choice: a branch that changes a requirements file must not touch main's venv |
 | `frontend/node_modules` | installed with `yarn` | **copied in** from main (`cp -a`) at bootstrap, when missing | cheap, and a lockfile change gets its own install in the worktree |
@@ -94,26 +100,25 @@ flowchart LR
 
 - **The values**, from `jira-sdlc-web/stack.d/resources.conf`: `NAME_PREFIX=jsw`, `DB_PORT=53190`,
   `API_PORT=8590`, `DAGSTER_PORT=8690`, `FRONTEND_PORT=8790`, `SUBNET=10.231.0.0/16`,
-  `ISSUE_RANGE=64-127`, `PLAYGROUND_RANGE=128-191`, `JOB_RANGE=192-223`, `TRIAL_RANGE=224-239` (stack contract 2,
-  item 410: aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
+  `ISSUE_RANGE=64-127`, `PLAYGROUND_RANGE=128-191`, `JOB_RANGE=192-223`, `TRIAL_RANGE=224-239` (stack contract 3:
+  aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
   (the instances' services since JSW-30).
   Chosen clear of ControlFreak (10.229/16, 21000-), CTA (20000-), THS (22000-) and sublimationapp
   (10.222.x) (`docs/architecture.md` §7, §10).
 - **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 3(N-1)` (api), `+1` (Dagster),
   `+2` (frontend), named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
-  host port. N comes from its kind's range by the contract's rules: an issue's `64 + (its number mod 64)`, else the
-  next free N of `ISSUE_RANGE` (the executor's `instance.sh assign`); a playground's the lowest free N of
-  `PLAYGROUND_RANGE` (`./stack clone`); a job's of `JOB_RANGE` (the app). N's home's owner file is the one record
-  of it, read back by the hooks and the app, never recomputed from the key.
+  host port. `./stack` hands out N itself (stack contract 3): an issue worktree's is the lowest free N of
+  `ISSUE_RANGE` (`./stack start --instance auto --kind issue`, the executor), a job's of `JOB_RANGE` (`--kind job`, the
+  app), a playground's of `PLAYGROUND_RANGE` (`./stack clone`). N's home's owner file is the one record of it, read
+  back with `./stack status --instance auto` and by the app, never recomputed from the key.
 - **Names it makes**. Main: compose project `jsw`, container `jsw-postgres`, volume `jsw_pgdata`.
   Instance N: compose project `jsw-i<N>`, container `jsw-i<N>-postgres`, volume
   `jsw-i<N>_pgdata`, network `jsw-net-i<N>`, home `~/.local/state/jsw/i<N>`.
-- **The root `./stack`** (`jst-stack` adds it, stack contract 2) has the main checkout's verbs (`clone`,
-  `discard`, `update`, and the workspace's own `land`) and delegates every other verb to
-  `jira-sdlc-web/stack` in the same checkout and passes
-  `JSW_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web`. The member stack can't find it on
-  its own inside a submodule (*Changes to the existing stack*). The workspace main checkout is the
-  parent of the workspace's `git rev-parse --git-common-dir`.
+- **The root `./stack`** (stack contract 3) has the main checkout's verbs (`clone`, `discard`, `update`, and the
+  workspace's own `land`), over the members on the `Members:` line, and delegates every other verb to
+  `jira-sdlc-web/stack` in the same checkout, passing
+  `STACK_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web` (from its own `STACK_MAIN_CHECKOUT`, else git's
+  main worktree). `STACK_INSTANCE_HOME` reaches the member as it is.
 - **Prerequisites**: Docker with compose v2, Python 3.14 and `uv` (`~/.local/bin/uv`), Node and
   `yarn` under `JSW_NODE_BIN` (default `~/.local/share/fnm/aliases/default/bin`), `curl`. Main's
   `frontend/node_modules` installed. The worktrees folder on the same filesystem as main's
@@ -123,9 +128,9 @@ flowchart LR
   with a clear message when it is down. After that an instance needs nothing from main at
   runtime.
 
-## What the executor can check with nothing running
+## What can be checked with nothing running
 
-The checks need the worktree's venv and `node_modules`, which `./stack bootstrap --instance N` provides
+The checks need the worktree's venv and `node_modules`, which `./stack bootstrap --instance auto --kind issue` provides
 without starting a service.
 
 - `jira-sdlc-web`: `cd backend/server && ../../venv/bin/pytest -q` (settings_pytest: in-memory
@@ -145,9 +150,10 @@ without starting a service.
 | an instance's `jsw` database starts empty and is migrated | at the first start (no volume yet), restore a `pg_dump` of main's `jsw` from `jsw-postgres`. Mark `queued`/`running` `StatusCheck` and `SetupAction` rows `failed` (copied from main, not run here). Then migrate. `jsw_dagster` stays empty. Later starts keep the instance's data | the user's choice. Clearing the rows keeps the instance's `setup_queue` sensor from repeating main's pushes and Jira writes |
 | no transcript copies in an instance: its data root is the worktree's empty `jira-sdlc-web/data/` | at the first start, `cp -al` main's `data/conversations/` into the worktree's `jira-sdlc-web/data/conversations/` (not `backups/`) | the copied DB's `copy_path`s point there |
 | an instance runs main's `venv/bin/python` and `venv/bin/dagster` (`PY="$MAIN/venv/…"`) | bootstrap makes the worktree's own `jira-sdlc-web/venv` (`uv venv --python 3.14`, `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt`). `PY` and `DAGSTER_BIN` point there | the user's choice: requirements changes stay in their branch |
-| `main_worktree()` takes the git common dir's parent only when it is named `.git`. Inside a member (`<ws>/.git/modules/jira-sdlc-web`, or `<ws>/.git/worktrees/<wt>/modules/jira-sdlc-web` in an issue worktree) it returns nothing, so `start --instance N` refuses unless `JSW_MAIN_CHECKOUT` is set | the root `./stack` always passes `JSW_MAIN_CHECKOUT=<workspace main>/jira-sdlc-web`. The member's own fallback stays for the member cloned alone | a plain bug in the submodule layout |
+| `main_worktree()` takes the git common dir's parent only when it is named `.git`. Inside a member (`<ws>/.git/modules/jira-sdlc-web`, or `<ws>/.git/worktrees/<wt>/modules/jira-sdlc-web` in an issue worktree) it returns nothing, so `start --instance N` refuses unless `STACK_MAIN_CHECKOUT` is set | the root `./stack` always passes `STACK_MAIN_CHECKOUT=<workspace main>/jira-sdlc-web`. The member's own fallback stays for the member cloned alone | a plain bug in the submodule layout |
+| stack contract 2: the jira-sdlc executor picks an issue's N with the plugin's own helper (`64 + key mod 64`), `.jst/bootstrap.sh` starts it and `.jst/teardown.sh` tears it down; the stacks read `CF_*` | stack contract 3 (JSW-133): `./stack start --instance auto --kind issue|job` takes the lowest free N; `teardown` frees it; `STACK_INSTANCE_HOME`, `STACK_MAIN_CHECKOUT`, `STACK_WORKTREES_DIR`; the members from this document's `Members:` line; the hooks removed | the stack plugin's contract: `./stack` needs no host |
 
-## Before jst-stack
+## Before the build
 
 none
 
@@ -178,3 +184,5 @@ none
 
 - 2026-11-24 jst-survey: written. Asked: the instance DB (a copy of main's), the venv (own per
   instance), the docs site (not run by the stack).
+- 2026-12-13 JSW-133: moved to `stack.d/STACK.md` for stack contract 3, its `Members:` line added (every
+  submodule), the hooks gone.

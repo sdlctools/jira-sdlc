@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# controlfreak-stack-contract: 2
+# stack-contract: 3
 # stack: the jira-sdlc workspace's stack. The whole app is the jira-sdlc-web member, which has its
-# own ./stack (stack contract 2); this one checks the host, then hands every verb and argument to
-# it. Written by jst-survey/jst-stack from .jst/STACK.md; the decisions are in stack.d/README.md.
+# own ./stack (stack contract 3); this one checks the host, then hands every verb and argument to
+# it. Written by jst-survey/jst-stack from the survey's document, now stack.d/STACK.md (its Members: line names the
+# members), moved to contract 3 by JSW-133; the decisions are in stack.d/README.md.
 #
-#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N]
+#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N|auto [--kind issue|job]]
+#   (--instance auto: the N this checkout holds; in one that holds none, start and bootstrap take the lowest free N of
+#   --kind's range and record it, the member's stack does: stack contract 3, ./stack's own numbers)
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
 #
-# The main checkout's verbs, here because they span the workspace and its members (stack contract 2, item 410:
+# The main checkout's verbs, here because they span the workspace and its members (stack contract 3:
 # clone, discard and update are the contract's; land is the workspace's own). Their progress goes to stderr, and the
 # contract's ones end on one JSON line on stdout:
 #   ./stack clone <name> [--base <b>]
 #                           a playground: playground/<name> in the workspace (from origin/<b>, default the branch
 #                           the main checkout is on) and in every member (from origin/<its .gitmodules branch>),
-#                           nothing pushed, its worktree <worktrees folder>/worktree-playground-<name> (the folder:
-#                           CF_WORKTREES_DIR, else WORKTREES_DIR in stack.d/resources.conf, else
+#                           nothing pushed (a submodule not on the Members: line stays uninitialised), its worktree <worktrees folder>/worktree-playground-<name> (the folder:
+#                           STACK_WORKTREES_DIR, else WORKTREES_DIR in stack.d/resources.conf, else
 #                           <main checkout>-worktrees), its instance the lowest free N of PLAYGROUND_RANGE,
 #                           bootstrapped there (not started). → {"playground": {name, path, branch, instance}}
 #   ./stack discard <name> [--confirm]
@@ -36,9 +39,9 @@
 #                           commits
 #
 # The member's stack can't find the workspace's main checkout from inside a submodule, so this
-# one tells it: JSW_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web, and JSW_INSTANCE_HOME
-# from the contract's CF_INSTANCE_HOME. The workspace's main checkout: CF_MAIN_CHECKOUT, else
-# JSW_MAIN_CHECKOUT's parent when set, else `git worktree list --porcelain`'s first entry.
+# one tells it: STACK_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web. The workspace's main checkout: the
+# contract's STACK_MAIN_CHECKOUT, else `git worktree list --porcelain`'s first entry. STACK_INSTANCE_HOME reaches the
+# member as it is.
 #
 # stack.d/resources.conf is a copy of jira-sdlc-web/stack.d/resources.conf (callers read it
 # here): change both together.
@@ -75,7 +78,7 @@ VERB=${1:-}
 # The usage names this wrapper's own verbs too: the member's stack can't know them.
 usage() {
   cat <<'USAGE'
-usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N]
+usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N|auto [--kind issue|job]]
        restart dagster|all     refused while that runs (exit 3) or can't be read (exit 4), naming it; --force restarts anyway
        ./stack clone <name> [--base <b>]
                                main checkout: a playground (playground/<name> everywhere, its worktree, its instance bootstrapped)
@@ -103,30 +106,30 @@ done
 read_conf "$ROOT/stack.d/resources.conf"
 # in_range N KEY: N is in that <first>-<last> range. The member's stack checks the file itself (overlaps, the ports).
 in_range() { local v=${!2:-}; [[ $v =~ ^[0-9]+-[0-9]+$ ]] && [ "$1" -ge "${v%-*}" ] && [ "$1" -le "${v#*-}" ]; }
-if [ -n "$HAS_INSTANCE" ]; then
-  # An N outside the ranges whose home still has an owner is the member's to judge (kept until its teardown).
+if [ -n "$HAS_INSTANCE" ] && [ "$INSTANCE" != auto ]; then
+  # An N outside the ranges whose home still has an owner is the member's to judge (kept until its teardown). auto,
+  # and --kind with it, are the member's too.
   [[ $INSTANCE =~ ^[1-9][0-9]{0,3}$ ]] \
     && { in_range "$INSTANCE" ISSUE_RANGE || in_range "$INSTANCE" PLAYGROUND_RANGE || in_range "$INSTANCE" JOB_RANGE \
          || in_range "$INSTANCE" TRIAL_RANGE || [ -f "$HOME/.local/state/$NAME_PREFIX/i$INSTANCE/owner" ]; } \
-    || refuse "--instance must be an integer in ISSUE_RANGE ${ISSUE_RANGE:-?}, PLAYGROUND_RANGE ${PLAYGROUND_RANGE:-?}, JOB_RANGE ${JOB_RANGE:-?} or TRIAL_RANGE ${TRIAL_RANGE:-?} (got '$INSTANCE')"
+    || refuse "--instance must be auto, or an integer in ISSUE_RANGE ${ISSUE_RANGE:-?}, PLAYGROUND_RANGE ${PLAYGROUND_RANGE:-?}, JOB_RANGE ${JOB_RANGE:-?} or TRIAL_RANGE ${TRIAL_RANGE:-?} (got '$INSTANCE')"
 fi
 [ -x "$MEMBER_STACK" ] \
   || refuse "$MEMBER/stack is missing: the member isn't checked out here (git submodule update --init in the main checkout; repos.sh provision in an issue worktree)"
 
 # --- the workspace's main checkout and the instance home, for the member's stack ------------------
 
-if [ -n "${CF_MAIN_CHECKOUT:-}" ]; then
-  MAIN=$CF_MAIN_CHECKOUT
-elif [ -n "${JSW_MAIN_CHECKOUT:-}" ]; then
-  MAIN=$(dirname "$JSW_MAIN_CHECKOUT")
+if [ -n "${STACK_MAIN_CHECKOUT:-}" ]; then
+  MAIN=$STACK_MAIN_CHECKOUT
 else
   MAIN=$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')
 fi
-[ -n "$MAIN" ] && [ -d "$MAIN/$MEMBER" ] || refuse "the workspace's main checkout isn't found ('$MAIN'): set CF_MAIN_CHECKOUT"
-export JSW_MAIN_CHECKOUT="$MAIN/$MEMBER"
-[ -z "${CF_INSTANCE_HOME:-}" ] || export JSW_INSTANCE_HOME="$CF_INSTANCE_HOME"
+[ -n "$MAIN" ] && [ -d "$MAIN/$MEMBER" ] || refuse "the workspace's main checkout isn't found ('$MAIN'): set STACK_MAIN_CHECKOUT"
+# The member's own main checkout, as the contract names it: given to the member's stack alone (exec, below), never
+# exported here, so a ./stack this one runs (clone's bootstrap in the new worktree) reads the workspace's.
+MEMBER_MAIN="$MAIN/$MEMBER"
 
-# --- the main checkout's verbs: clone, discard, update (stack contract 2) and land -----------------------------
+# --- the main checkout's verbs: clone, discard, update (stack contract 3) and land -----------------------------
 # Adapted from talking-head.dev's ./stack (update, land, clone); every member .gitmodules lists. land reports on
 # stdout; the contract's verbs on stderr, their JSON line on stdout.
 
@@ -138,7 +141,19 @@ warn() { printf "${C_WARN}%s${C_0}" "$*"; }
 bad() { printf "${C_BAD}%s${C_0}" "$*"; }
 
 WEB="$ROOT/$MEMBER"
-mapfile -t MEMBERS < <(git config -f "$ROOT/.gitmodules" --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
+# The members: stack.d/STACK.md's "Members:" line, the survey's decision (stack contract 3), read by every verb here and
+# by the trial. Every submodule in .gitmodules (SUBMODULES): only discard counts what one that isn't a member would
+# lose, since whatever a playground checked out goes with it.
+read_members() {
+  local doc="$ROOT/stack.d/STACK.md" line
+  [ -f "$doc" ] || refuse "no stack.d/STACK.md: the members are the survey's (/stack:survey)"
+  line=$(sed -n 's/^Members:[[:space:]]*//p' "$doc" | head -1)
+  [ -n "$line" ] || refuse "stack.d/STACK.md has no 'Members:' line"
+  [ "$line" = none ] || tr ' ' '\n' <<<"$line" | grep .
+  return 0
+}
+MEMBERS=()
+mapfile -t SUBMODULES < <(git config -f "$ROOT/.gitmodules" --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')
 checked_out() { [ -e "$ROOT/$1/.git" ]; }   # an uninitialized submodule is an empty folder
 # member_name <path>: the member's submodule name in .gitmodules. git keys a member by its name, not its path: its
 # settings (submodule.<name>.branch) and its git dir (modules/<name>).
@@ -170,7 +185,7 @@ js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/ }; printf '"%s"' "$
 mark() { printf '::step::%s\n' "$1" >&2; }
 mark_failed() { printf '::step-failed::%s (exit %s)\n' "$1" "$2" >&2; }
 
-# --- update (stack contract 2) ---------------------------------------------------------------------------------
+# --- update (stack contract 3) ---------------------------------------------------------------------------------
 
 # needs <repo> <changed files>: the services the new code needs restarted (pure: installs nothing). runserver reloads
 # Python and Vite hot-reloads front-end code, so they restart only for new packages. Dagster's code server keeps
@@ -351,11 +366,11 @@ update_json() {
   printf '%s]}}\n' "$out" >&3
 }
 
-# --- clone and discard (stack contract 2): playgrounds --------------------------------------------------------------
+# --- clone and discard (stack contract 3): playgrounds --------------------------------------------------------------
 
 PG_NAME_RE='^[a-z0-9]+(-[a-z0-9]+)*$'
 # The instance homes (i<N>/owner names its checkout): the contract's ~/.local/state/<NAME_PREFIX>, where the member's
-# stack and the plugin's instance.sh look too (never XDG_STATE_HOME: every reader must look in one place).
+# stack and the web app look too (never XDG_STATE_HOME: every reader must look in one place).
 STATE="$HOME/.local/state/$NAME_PREFIX"
 
 pg_name() {
@@ -364,9 +379,9 @@ pg_name() {
     || refuse "invalid name '$1': lowercase letters, digits and single hyphens, starting and ending with a letter or digit, 50 characters at most"
 }
 
-# worktrees_dir: CF_WORKTREES_DIR, else WORKTREES_DIR (relative to the main checkout), else <main checkout>-worktrees.
+# worktrees_dir: STACK_WORKTREES_DIR, else WORKTREES_DIR (relative to the main checkout), else <main checkout>-worktrees.
 worktrees_dir() {
-  local d=${CF_WORKTREES_DIR:-${WORKTREES_DIR:-}}
+  local d=${STACK_WORKTREES_DIR:-${WORKTREES_DIR:-}}
   [ -n "$d" ] || d="$ROOT-worktrees"
   case $d in /*) ;; *) d="$ROOT/$d" ;; esac
   printf '%s' "$d"
@@ -447,7 +462,8 @@ make_playground() {
   git -C "$ROOT" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" || { echo "can't fetch origin/$base" >&2; return 1; }
   CL_ADDED=1   # from here a failure has things of this clone's own to take back (clone_undo)
   git -C "$ROOT" worktree add -q --no-track -b "$CL_BRANCH" "$CL_WT" "refs/remotes/origin/$base" || return 1
-  git -C "$CL_WT" submodule update -q --init --recursive || return 1
+  # Only the members: a submodule that isn't on the Members: line (a vendored library) stays uninitialised.
+  [ ${#MEMBERS[@]} = 0 ] || git -C "$CL_WT" submodule update -q --init -- "${MEMBERS[@]}" || return 1
   for m in "${MEMBERS[@]}"; do
     mb=$(git config -f "$ROOT/.gitmodules" "submodule.$(member_name "$m").branch" || echo "$base")
     [ -e "$CL_WT/$m/.git" ] || { echo "$m isn't checked out in $CL_WT" >&2; return 1; }
@@ -472,7 +488,7 @@ clone() {
   [ -n "$base" ] || base=$(git -C "$ROOT" branch --show-current)
   [ -n "$base" ] || refuse "the main checkout is on a detached HEAD: pass --base <b>"
   wtdir=$(worktrees_dir)
-  [ -d "$wtdir" ] || refuse "the worktrees folder $wtdir doesn't exist: create it, or set CF_WORKTREES_DIR (or WORKTREES_DIR in stack.d/resources.conf)"
+  [ -d "$wtdir" ] || refuse "the worktrees folder $wtdir doesn't exist: create it, or set STACK_WORKTREES_DIR (or WORKTREES_DIR in stack.d/resources.conf)"
   CL_WT="$wtdir/worktree-playground-$name"
   [ ! -e "$CL_WT" ] || refuse "$CL_WT already exists: pick another name, or discard that playground"
   # A path git still lists (an older worktree whose folder was deleted: a converted playground, an issue's) is refused
@@ -574,7 +590,7 @@ gone_lost() {
     [ -n "$d" ] || continue
     d=${d%/HEAD}; [ -d "$d/objects" ] || continue   # a git dir, not its logs/
     rel=${d#"$admin/modules/"} m=""
-    for p in "${MEMBERS[@]}"; do
+    for p in "${SUBMODULES[@]}"; do
       name=$(member_name "$p")
       if [ "$rel" = "$name" ] || [[ $rel == "$name/modules/"* ]]; then m=$p; break; fi
     done
@@ -637,7 +653,7 @@ discard() {
   # What would be lost: per repo of the worktree; with its folder gone, the commits its git dirs still hold.
   out='{"would_lose": {'
   if [ -n "$wt" ]; then
-    for m in . "${MEMBERS[@]}"; do
+    for m in . "${SUBMODULES[@]}"; do
       dir="$wt/$m"; [ "$m" = . ] && dir=$wt
       [ "$m" = . ] || [ -e "$dir/.git" ] || continue
       u=$(lost "$dir" "$([ "$m" = . ] && echo 1 || echo 0)") || refuse "can't read what discarding $name would lose in $m: nothing discarded"
@@ -792,10 +808,16 @@ land() {
 }
 
 case $VERB in
-  update) main_only; set +e; update; exit $? ;;
-  land) main_only; set +e; land "${@:2}"; exit $? ;;
-  clone) main_only; set +e; clone "${@:2}"; exit $? ;;
-  discard) main_only; set +e; discard "${@:2}"; exit $? ;;
+  update | land | clone | discard)
+    main_only
+    members_line=$(read_members) || exit $?
+    [ -z "$members_line" ] || mapfile -t MEMBERS <<<"$members_line" ;;
+esac
+case $VERB in
+  update) set +e; update; exit $? ;;
+  land) set +e; land "${@:2}"; exit $? ;;
+  clone) set +e; clone "${@:2}"; exit $? ;;
+  discard) set +e; discard "${@:2}"; exit $? ;;
 esac
 
 # --- Check the host (bootstrap and start), read only --------------------------------------------
@@ -816,8 +838,8 @@ check_host() {
     need "Python $PYTHON_VERSION through uv" "$UV python install $PYTHON_VERSION" "$UV" python find "$PYTHON_VERSION"
     need "Node and Yarn in $NODE_BIN (JSW_NODE_BIN)" "fnm install and fnm default the Node version, then npm install -g yarn@1.22.22" \
       test -x "$NODE_BIN/node" -a -x "$NODE_BIN/yarn"
-    need "the main checkout's frontend/node_modules ($JSW_MAIN_CHECKOUT/frontend)" "cd $JSW_MAIN_CHECKOUT/frontend && yarn" \
-      test -d "$JSW_MAIN_CHECKOUT/frontend/node_modules"
+    need "the main checkout's frontend/node_modules ($MEMBER_MAIN/frontend)" "cd $MEMBER_MAIN/frontend && yarn" \
+      test -d "$MEMBER_MAIN/frontend/node_modules"
   fi
   if [ ${#missing[@]} -gt 0 ]; then
     printf '%s\n' "${missing[@]}" >&2
@@ -833,4 +855,4 @@ case $VERB in
     ;;
 esac
 
-exec "$MEMBER_STACK" "$@"
+STACK_MAIN_CHECKOUT=$MEMBER_MAIN exec "$MEMBER_STACK" "$@"

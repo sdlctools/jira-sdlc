@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# stack.d/check-main-verbs.sh: regression checks for the workspace ./stack's clone and discard (stack contract 2,
-# JSW-129), in a scratch workspace: the real ./stack and stack.d/resources.conf, two members (jira-sdlc-web, whose
+# stack.d/check-main-verbs.sh: regression checks for the workspace ./stack's clone and discard (stack contract 3,
+# JSW-129, JSW-133), in a scratch workspace: the real ./stack and stack.d/resources.conf, two members (jira-sdlc-web, whose
 # ./stack is a fake that records N in its owner file; lib, a submodule named libname, its .gitmodules branch trunk), a
+# vendor, a submodule that isn't on stack.d/STACK.md's Members: line), a
 # scratch HOME (the real instance homes are never touched), faked uv/node/yarn. The host check runs for real (Docker).
 #
 #   bash stack.d/check-main-verbs.sh [<workspace>]     (default: this checkout)
@@ -56,11 +57,14 @@ git init -q --bare -b development "$L/ws.git"; git init -q -b development "$L/ma
 git -C "$M" remote add origin "$L/ws.git"
 git -C "$M" submodule add -q -b development "$L/web.git" jira-sdlc-web 2>/dev/null
 git -C "$M" submodule add -q --name libname -b trunk "$L/lib.git" lib 2>/dev/null
+# vendor: a vendored library, not a member (stack contract 3): clone never initialises it
+git -C "$M" submodule add -q -b development "$L/lib.git" vendor 2>/dev/null
 mkdir -p "$M/stack.d"; cp "$WS/stack" "$M/stack"; cp "$WS/stack.d/resources.conf" "$M/stack.d/"
+printf '# Stack: scratch\n\nMembers: jira-sdlc-web lib\n' > "$M/stack.d/STACK.md"
 git -C "$M" add -A; git -C "$M" commit -qm ws; git -C "$M" push -q -u origin development 2>/dev/null
 git -C "$M/jira-sdlc-web" switch -q development; mkdir -p "$M/jira-sdlc-web/frontend/node_modules"
 
-ws() { (cd "$M" && CF_WORKTREES_DIR="${XWTS:-$L/wts}" ./stack "$@" 2>"$L/err"); }
+ws() { (cd "$M" && STACK_WORKTREES_DIR="${XWTS:-$L/wts}" ./stack "$@" 2>"$L/err"); }
 last() { printf '%s\n' "$1" | tail -1; }
 owners() { grep -lx "$1" "$S"/i*/owner 2>/dev/null | sed 's|.*/i\([0-9]*\)/owner|\1|' | paste -sd' ' -; }
 nowners() { ls "$S"/i*/owner 2>/dev/null | wc -l | tr -d ' '; }
@@ -71,6 +75,7 @@ echo "== clone"
 out=$(ws clone one); rc=$?
 is "clone: exit 0, the lowest free N of PLAYGROUND_RANGE" "$rc:$(last "$out" | jq -r .playground.instance)" 0:128
 is "  …a member named unlike its path, cut from its own .gitmodules branch (read by its name)" "$(git -C "$(wt one)/lib" rev-parse HEAD)" "$TRUNK"
+is "  …a submodule not on the Members: line stays uninitialised" "$([ -e "$(wt one)/vendor/.git" ] && echo initialised || echo no)" no
 out=$(FAKE_STEP3=1 ws clone two); rc=$?
 is "a bootstrap step's own exit 3: clone exits 1" "$rc" 1
 is "  …its line valid JSON, naming its one N" "$(last "$out" | jq -r .playground.instance 2>&1)" 129

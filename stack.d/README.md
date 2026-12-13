@@ -4,18 +4,21 @@ Pattern: `submodule-workspace` with one member as the whole app (`spa-api` plus 
 `jira-sdlc-web`). The root `./stack` checks the host and hands every verb to `jira-sdlc-web/stack`.
 Written by jst-stack on 2026-11-24 from `.jst/STACK.md` at `a48e169`. The human's answers: an
 instance's database is a copy of main's, each instance gets its own venv, the plugin's docs site
-isn't run, and the trial was run.
+isn't run, and the trial was run. Moved to stack contract 3 by JSW-133 (from `stack.d/STACK.md`): `./stack` hands out
+its own instance numbers (`--instance auto --kind issue|job`), the members come from `stack.d/STACK.md`'s `Members:`
+line, the contract's variables are `STACK_*`, and there are no per-checkout hooks.
 
 | File | What it holds |
 |---|---|
-| `../stack` | the contract's wrapper: `--instance` checked against `resources.conf`, the step "Check the host" (bootstrap, start), `JSW_MAIN_CHECKOUT`/`JSW_INSTANCE_HOME` from the contract's `CF_*`, then `exec jira-sdlc-web/stack`. `./stack help` (or an unknown verb) prints every verb, this wrapper's too. Its own verbs, main checkout only: `clone <name>` and `discard <name> [--confirm]` (a playground, stack contract 2: `stack.d/check-main-verbs.sh` checks them), `update` (ff-only pull of the workspace and the members, `uv pip install`/`yarn install` for changed pins, migrate, restart only what the new code needs; Dagster through the member's `restart dagster`, whose guard is the one busy check, `jira-sdlc-web/pipeline/busy.py`, JSW-97: never while a run a restart would kill is queued or running, or while that can't be read) and `land [--push]` (one `land <members>: …` commit moving the gitlinks to the members' pushed commits) |
+| `../stack` | the contract's wrapper (`# stack-contract: 3`): `--instance` (`N` checked against `resources.conf`, or `auto`, with `--kind issue|job`) and the step "Check the host" (bootstrap, start), `STACK_MAIN_CHECKOUT` set to the member's (`STACK_INSTANCE_HOME` passed as it is), then `exec jira-sdlc-web/stack`, which hands out the numbers. `./stack help` (or an unknown verb) prints every verb, this wrapper's too. Its own verbs, main checkout only, over the `Members:` line's members: `clone <name>` and `discard <name> [--confirm]` (a playground, stack contract 3: `stack.d/check-main-verbs.sh` checks them; `discard` counts what any submodule checked out in the playground would lose, a member or not), `update` (ff-only pull of the workspace and the members, `uv pip install`/`yarn install` for changed pins, migrate, restart only what the new code needs; Dagster through the member's `restart dagster`, whose guard is the one busy check, `jira-sdlc-web/pipeline/busy.py`, JSW-97: never while a run a restart would kill is queued or running, or while that can't be read) and `land [--push]` (one `land <members>: …` commit moving the gitlinks to the members' pushed commits) |
 | `check-main-verbs.sh` | `clone` and `discard`'s regression checks (JSW-129), in a scratch workspace with a fake member stack and a scratch HOME (the real instance homes untouched): a step's own exit 3, every N taken meanwhile, the folder deleted by hand (a member named unlike its path, commits off the playground branch, a stash, the root detached), a member's other branches, a release tag on no branch (never counted), failed reads, a path git still lists (a failed clone never removes a worktree it didn't make), `WORKTREES_DIR` written with `..`. `bash stack.d/check-main-verbs.sh` from the workspace root; it runs the host check for real (Docker) |
 | `resources.conf` | a copy of `jira-sdlc-web/stack.d/resources.conf`, for callers at the root. **Change both together** |
-| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart [--force]`, `logs`); `restart dagster|all` is refused (exit 3 busy, 4 unknown) while `pipeline/busy.py` reads work a restart would kill, `--force` restarting anyway |
-| `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, PID files, waits) |
+| `STACK.md` | the survey's document: the decisions this stack is built from, and the `Members:` line every reader takes the members from |
+| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart [--force]`, `logs`), `--instance auto` (the lowest free N of the kind's range, recorded in its home's `owner` file; `teardown` frees it); `restart dagster|all` is refused (exit 3 busy, 4 unknown) while `pipeline/busy.py` reads work a restart would kill, `--force` restarting anyway |
+| `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, the instance numbers, the members, PID files, waits) |
+| `../jira-sdlc-web/stack.d/main.sh` | the member's own `clone`, `discard` and `update` (the stack plugin's, unchanged), for the member cloned alone |
 | `../jira-sdlc-web/stack.d/compose.instance.yml` | an instance's Postgres |
 | `../jira-sdlc-web/ops/docker-compose.yml` | the main checkout's Postgres |
-| `../.jst/bootstrap.sh`, `../.jst/teardown.sh` | the executor's hooks: `./stack start --instance N`, and `stop` + `teardown` |
 
 There is no root `lib.sh`. The wrapper is small, and the member's helpers stay where its stack
 needs them when the member is cloned by itself.
@@ -39,13 +42,13 @@ needs them when the member is cloned by itself.
 | venv | isolated | the human's choice: a requirements change stays in its branch | `uv venv --python 3.14` + `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt` into the checkout's `jira-sdlc-web/venv`. A stamp holds the requirements' hash, so a changed file reinstalls |
 | `frontend/node_modules` | isolated, copied | per checkout | `cp -a` from the main checkout when missing. A lockfile change needs `yarn install` in the worktree |
 | transcript copies (`data/conversations`) | hard links | the copied rows' `copy_path`s point there. The syncs replace a file by unlink + link, never writing through one | `cp -al` from main's `data/conversations` into a temporary name, then `mv`. `data/backups` isn't copied |
-| env file, PID files, logs, Dagster home | isolated | per-instance secrets and state | `$H` = `CF_INSTANCE_HOME` / `JSW_INSTANCE_HOME`, else `~/.local/state/jsw/i<N>` |
+| env file, PID files, logs, Dagster home | isolated | per-instance secrets and state | `$H` = `STACK_INSTANCE_HOME`, else `~/.local/state/jsw/i<N>` |
 | plugin scripts (`JSW_PLUGIN_ROOT`) | the checkout's own | an issue that changes a script and its parser is tested together | the settings' default: the sibling `jira-sdlc-plugin` member |
 | registered projects (checkouts, Jira, GitHub), `~/.claude/projects`, the Muse store | shared | there is one of each | read by the syncs. Written only by a Setup action a tester confirms |
 
 ## Seed data
 
-A copy of the main database (real data, confirmed by the human in `.jst/STACK.md`), with queued and
+A copy of the main database (real data, confirmed by the human in `stack.d/STACK.md`), with queued and
 running jobs marked failed. `jsw_dagster` starts empty.
 
 ## Ignored files the app needs
