@@ -64,7 +64,7 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   main checkout's verbs, over the members: `clone <name>` / `discard <name>` (a playground), `update`, and the
   workspace's own `land`. `stack.d/README.md` says what it decided; `stack.d/check-main-verbs.sh` checks clone and
   discard.
-- **`stack.d/STACK.md`** is the survey's document (it was `.jst/STACK.md`): the decisions the stack is built from, and
+- **`stack.d/STACK.md`** is the survey's document (under `.jst/` until JSW-133): the decisions the stack is built from, and
   its `Members:` line, the one place `./stack`, the trial and `/stack:build` read the members from.
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
   lowest free N of `ISSUE_RANGE` (64-127) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);

@@ -2,7 +2,7 @@
 # stack-contract: 3
 # stack: the jira-sdlc workspace's stack. The whole app is the jira-sdlc-web member, which has its
 # own ./stack (stack contract 3); this one checks the host, then hands every verb and argument to
-# it. Written by jst-survey/jst-stack from the survey's document, now stack.d/STACK.md (its Members: line names the
+# it. Written from the survey's document, stack.d/STACK.md (its Members: line names the
 # members), moved to contract 3 by JSW-133; the decisions are in stack.d/README.md.
 #
 #   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N|auto [--kind issue|job]]
