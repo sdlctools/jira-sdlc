@@ -74,13 +74,13 @@ listed() { git -C "$M" worktree list | grep -c "playground-$1"; }
 
 echo "== clone"
 out=$(ws clone one); rc=$?
-is "clone: exit 0, the lowest free N of PLAYGROUND_RANGE" "$rc:$(last "$out" | jq -r .playground.instance)" 0:128
+is "clone: exit 0, the lowest free N of PLAYGROUND_RANGE (8-15)" "$rc:$(last "$out" | jq -r .playground.instance)" 0:8
 is "  …a member named unlike its path, cut from its own .gitmodules branch (read by its name)" "$(git -C "$(wt one)/lib" rev-parse HEAD)" "$TRUNK"
 is "  …a submodule not on the Members: line stays uninitialised" "$([ -e "$(wt one)/vendor/.git" ] && echo initialised || echo no)" no
 out=$(FAKE_STEP3=1 ws clone two); rc=$?
 is "a bootstrap step's own exit 3: clone exits 1" "$rc" 1
-is "  …its line valid JSON, naming its one N" "$(last "$out" | jq -r .playground.instance 2>&1)" 129
-is "  …the only N it holds, none other claimed" "$(owners "$(wt two)"):$(nowners)" 129:2
+is "  …its line valid JSON, naming its one N" "$(last "$out" | jq -r .playground.instance 2>&1)" 9
+is "  …the only N it holds, none other claimed" "$(owners "$(wt two)"):$(nowners)" 9:2
 out=$(ws discard two --confirm); rc=$?
 is "  …discard --confirm leaves no owner file of it" "$rc:$(owners "$(wt two)"):$(nowners)" 0::1
 OTHER="$L/other"; mkdir -p "$OTHER"; export OTHER
