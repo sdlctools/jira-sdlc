@@ -193,8 +193,6 @@ none
   from their own range, `PLAYGROUND_RANGE`, and `./stack discard <name>` removes one.
 - `frontend/node_modules` is copied from main only when missing. A branch that changes
   `package.json`/`yarn.lock` needs `yarn install` in the worktree.
-- The plugin's docs site (`kantorv.github.io/jira-sdlc-tools`) 404s since the repo moved to
-  `sdlctools` (workspace `AGENTS.md`, *Known gaps*). That's outside the stack.
 
 ## Changes
 
@@ -207,3 +205,5 @@ none
   the member's.
 - 2026-12-14 JSW-136: *Instances and ports*, the stack plugin's defaults: ranges 2-31, 4 ports per instance, a block
   of 128.
+- 2026-12-14 JSW-140: the plugin repo is `sdlctools/plugins`, its docs site `sdlctools.github.io/plugins`: the
+  docs-site 404 note is gone from *Notes*.

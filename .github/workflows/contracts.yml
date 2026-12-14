@@ -66,7 +66,7 @@ jobs:
             git -C "$1" checkout -q FETCH_HEAD
             echo "$1 at $sha"
           }
-          member jira-sdlc-plugin https://github.com/sdlctools/jira-sdlc-tools.git
+          member jira-sdlc-plugin https://github.com/sdlctools/plugins.git
           member jira-sdlc-web "https://x-access-token:${WEB_TOKEN}@github.com/sdlctools/jira-sdlc-web.git"
       - name: The plugin's side (scripts/check-contracts.sh, its own checks only)
         run: bash jira-sdlc-plugin/scripts/check-contracts.sh --no-delegate

@@ -8,7 +8,7 @@ other.
 
 | Member | Repository | What it is | Its own rules |
 | -- | -- | -- | -- |
-| `jira-sdlc-plugin/` | `sdlctools/jira-sdlc-tools` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
+| `jira-sdlc-plugin/` | `sdlctools/plugins` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
 | `jira-sdlc-machines/` | `sdlctools/jira-sdlc-machines` | **Settle**: the declared state machines (ordered rules over named facts, idea 24), their JS engine, the XState and SCXML generators, the agreement test, a shadow driver and the simulator (`npm run sim`, 127.0.0.1:8890). The machines' definitions move into the plugin with the conversion issue; Settle keeps the engine and the tools | `jira-sdlc-machines/README.md` |
 
@@ -200,10 +200,6 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 
 ## Known gaps and open work
 
-- **The plugin's docs site moved with the repo** (`kantorv` → `sdlctools`): GitHub doesn't
-  redirect Pages, so `kantorv.github.io/jira-sdlc-tools/docs/…` 404s, and 42 files (13 in the
-  shipped plugin) still name it. Needs a decision (a redirect site, or a custom domain) and an
-  issue.
 - **The web app reads only a workspace's own git history**, not its members' (this workspace
   shows 2 commits). Its `JSW` project row points at this workspace; its `JST` row still points
   at the old plugin checkout.
