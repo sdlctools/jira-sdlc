@@ -67,9 +67,9 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 - **`stack.d/STACK.md`** is the survey's document (under `.jst/` until JSW-133): the decisions the stack is built from, and
   its `Members:` line, the one place `./stack`, the trial and `/stack:build` read the members from.
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
-  lowest free N of `ISSUE_RANGE` (64-127) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
+  lowest free N of `ISSUE_RANGE` (16-31) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
   `./stack status --instance auto` names it; `./stack stop --instance auto` then `./stack teardown --instance auto`
-  frees it. A job takes `--kind job` (192-223), a playground its N from `clone` (128-191). There are no hooks: the
+  frees it. A job takes `--kind job` (4-7), a playground its N from `clone` (8-15). There are no hooks: the
   executor's step 1a, the reviewer's cleanup, the QA skill and the web app run these verbs themselves
   (`.jst/bootstrap.sh` and `.jst/teardown.sh` are gone).
 - **`/stack:survey` and `/stack:build`** regenerate it: run them from this checkout's plugin
