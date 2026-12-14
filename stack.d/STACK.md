@@ -51,7 +51,7 @@ workspace's own `clone`, `discard`, `update` and `land`. No per-checkout hook: `
 | -- | -- | -- | -- |
 | Postgres `jsw` (app DB) | container `jsw-postgres`, 127.0.0.1:53190, volume `jsw_pgdata` | **own copy**: container `jsw-i<N>-postgres` at 10.231.N.20:5432 (no host port), volume `jsw-i<N>_pgdata`, generated password. At the first start it is filled with a **copy of the main `jsw` database** (`pg_dump` from `jsw-postgres`). Copied `StatusCheck` and `SetupAction` rows in `queued` or `running` are marked `failed` before Dagster starts, then the branch's migrations run. Kept until `teardown` | the user's choice: an instance shows real data at once. Own container, because a branch's migration must not reach the main data. The queued rows are cleared because the instance's `setup_queue` sensor would otherwise run them again (a `git push`, a Jira scratch issue) |
 | Postgres `jsw_dagster` | in `jsw-postgres` | **own copy**, in the instance's Postgres, **empty** (not copied) | main's run history and queued runs must not run again in an instance |
-| Ports | 127.0.0.1: 8590 api, 8690 dagster, 8790 frontend, 53190 postgres | **own copy** (JSW-30): three loopback ports from the `PORT_BASE` block, named `i<N>.localhost`. Postgres is only on the instance network | browsers resolve `*.localhost` to loopback themselves, and a name per instance keeps its session cookie its own (until JSW-30: the same port numbers on the network's gateway 10.231.N.1) |
+| Ports | 127.0.0.1: 8590 api, 8690 dagster, 8790 frontend, 53190 postgres | **own copy** (JSW-30): three loopback ports from the `PORT_BASE` block (four per instance, one spare), named `i<N>.localhost`. Postgres is only on the instance network | browsers resolve `*.localhost` to loopback themselves, and a name per instance keeps its session cookie its own (until JSW-30: the same port numbers on the network's gateway 10.231.N.1) |
 | Docker network | none (host) | **own copy**: bridge `jsw-net-i<N>`, 10.231.N.0/24, gateway 10.231.N.1 | the instance's Postgres lives on it |
 | Env file | `jira-sdlc-web/backend/.env.local` (ignored, from `backend/.env.local.example`) | **own copy**: `$H/env` (`H=~/.local/state/jsw/i<N>`, or `STACK_INSTANCE_HOME`), written by the stack: generated `POSTGRES_PASSWORD` and `DJANGO_SECRET_KEY` once (kept until `teardown`), and the instance's hosts and origins (the address keys) rewritten at every start, every other line kept. Only `JSW_UI_CHECK_USER`/`_PASSWORD` are read from main's `.env.local` (through the environment, never argv) | no secret is shared, and the values are the instance's own |
 | UI-check staff user | in main's DB if made by hand | created or updated at every start from main's `JSW_UI_CHECK_*` (skipped when unset) | a browser check can log in |
@@ -80,8 +80,8 @@ flowchart LR
     m_dag --> m_plugin
   end
   subgraph inst["Issue worktree (instance N, iN.localhost)"]
-    i_web["frontend :23000+3(N-1)+2"] --> i_api["api :23000+3(N-1)"]
-    i_dag["dagster :23000+3(N-1)+1"]
+    i_web["frontend :23000+4(N-1)+2"] --> i_api["api :23000+4(N-1)"]
+    i_dag["dagster :23000+4(N-1)+1"]
     i_api --> i_db[("own Postgres, copy of main jsw")]
     i_dag --> i_db
     i_api --> i_plugin["worktree plugin scripts"]
@@ -96,17 +96,31 @@ flowchart LR
   i_dag --> transcripts
 ```
 
+## Instances and ports
+
+The project's decisions, which `jira-sdlc-web/stack.d/resources.conf` holds (and this workspace's copy of it); JSW-136
+moved them to the stack plugin's defaults (JSW-135).
+
+| Decision | Value | Why |
+| -- | -- | -- |
+| Issues' worktrees | `16-31` | the default: sixteen at once |
+| Playgrounds | `8-15` | the default |
+| Jobs | `4-7` | the default: the app's job environments |
+| Trials | `2-3` | the default |
+| Long-running services | 3: api, dagster, frontend | what an instance reaches by address on the host; its Postgres is on the instance's own network, no host port |
+| Ports per instance | 4 | 3 rounded up to a power of two: one spare for a service added later |
+
 ## What the stack needs from the host
 
 - **The values**, from `jira-sdlc-web/stack.d/resources.conf`: `NAME_PREFIX=jsw`, `DB_PORT=53190`,
   `API_PORT=8590`, `DAGSTER_PORT=8690`, `FRONTEND_PORT=8790`, `SUBNET=10.231.0.0/16`,
-  `ISSUE_RANGE=64-127`, `PLAYGROUND_RANGE=128-191`, `JOB_RANGE=192-223`, `TRIAL_RANGE=224-239` (stack contract 3:
-  aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=1000`, `PORTS_PER_INSTANCE=3`
-  (the instances' services since JSW-30), `SHARED_PORTS=53190` (the main Postgres an instance's first start copies).
+  `ISSUE_RANGE=16-31`, `PLAYGROUND_RANGE=8-15`, `JOB_RANGE=4-7`, `TRIAL_RANGE=2-3` (stack contract 3:
+  aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=128`, `PORTS_PER_INSTANCE=4`
+  (*Instances and ports*), `SHARED_PORTS=53190` (the main Postgres an instance's first start copies).
   Chosen clear of ControlFreak (10.229/16, 21000-), CTA (20000-), THS (22000-) and sublimationapp
   (10.222.x) (`docs/architecture.md` §7, §10).
-- **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 3(N-1)` (api), `+1` (Dagster),
-  `+2` (frontend), named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
+- **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 4(N-1)` (api), `+1` (Dagster),
+  `+2` (frontend), `+3` spare, named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
   host port. `./stack` hands out N itself (stack contract 3): an issue worktree's is the lowest free N of
   `ISSUE_RANGE` (`./stack start --instance auto --kind issue`, the executor), a job's of `JOB_RANGE` (`--kind job`, the
   app), a playground's of `PLAYGROUND_RANGE` (`./stack clone`). N's home's owner file is the one record of it, read
@@ -152,6 +166,7 @@ without starting a service.
 | no transcript copies in an instance: its data root is the worktree's empty `jira-sdlc-web/data/` | at the first start, `cp -al` main's `data/conversations/` into the worktree's `jira-sdlc-web/data/conversations/` (not `backups/`) | the copied DB's `copy_path`s point there |
 | an instance runs main's `venv/bin/python` and `venv/bin/dagster` (`PY="$MAIN/venv/…"`) | bootstrap makes the worktree's own `jira-sdlc-web/venv` (`uv venv --python 3.14`, `uv pip install -r backend/requirements.txt -r pipeline/requirements.txt`). `PY` and `DAGSTER_BIN` point there | the user's choice: requirements changes stay in their branch |
 | `main_worktree()` takes the git common dir's parent only when it is named `.git`. Inside a member (`<ws>/.git/modules/jira-sdlc-web`, or `<ws>/.git/worktrees/<wt>/modules/jira-sdlc-web` in an issue worktree) it returns nothing, so `start --instance N` refuses unless `STACK_MAIN_CHECKOUT` is set | the root `./stack` always passes `STACK_MAIN_CHECKOUT=<workspace main>/jira-sdlc-web`. The member's own fallback stays for the member cloned alone | a plain bug in the submodule layout |
+| ranges issues 64-127, playgrounds 128-191, jobs 192-223, the trial 224-239; `PORTS_PER_INSTANCE=3`, `PORT_COUNT=1000` | *Instances and ports*: the stack plugin's default ranges (2-31), 4 ports per instance, a block of 128 (23000-23127, `PORT_BASE` kept); a checkout already holding an N outside them keeps it until its teardown | sixteen issues at once is plenty on one machine, and a small block leaves the port range to other projects (JSW-134) |
 | stack contract 2: the jira-sdlc executor picks an issue's N with the plugin's own helper (`64 + key mod 64`), `.jst/bootstrap.sh` starts it and `.jst/teardown.sh` tears it down; the stacks read `CF_*` | stack contract 3 (JSW-133): `./stack start --instance auto` with `--kind issue` or `--kind job` takes the lowest free N; `teardown` frees it; `STACK_INSTANCE_HOME`, `STACK_MAIN_CHECKOUT`, `STACK_WORKTREES_DIR`; the members from this document's `Members:` line; the hooks removed | the stack plugin's contract: `./stack` needs no host |
 
 ## Before the build
@@ -190,3 +205,5 @@ none
 - 2026-12-13 JSW-133 (review of run 722): the root's `clone`, `discard` and `update` are the stack plugin's
   `stack.d/main.sh` with the root's hooks, the main checkout found by `main_worktree`; `SHARED_PORTS`; the host check is
   the member's.
+- 2026-12-14 JSW-136: *Instances and ports*, the stack plugin's defaults: ranges 2-31, 4 ports per instance, a block
+  of 128.
