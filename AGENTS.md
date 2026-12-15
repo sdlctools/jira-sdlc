@@ -10,10 +10,11 @@ other.
 | -- | -- | -- | -- |
 | `jira-sdlc-plugin/` | `sdlctools/plugins` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
-| `jira-sdlc-machines/` | `sdlctools/jira-sdlc-machines` | **Settle**: the declared state machines (ordered rules over named facts, idea 24), their JS engine, the XState and SCXML generators, the agreement test, a shadow driver and the simulator (`npm run sim`, 127.0.0.1:8890). The machines' definitions move into the plugin with the conversion issue; Settle keeps the engine and the tools | `jira-sdlc-machines/README.md` |
 
 A member's rules bind inside that member. Read them before changing anything there; this
-file only covers what spans both.
+file only covers what spans both. (Settle, the state machines' engine and tools in `sdlctools/jira-sdlc-machines`, was
+a third member until JSW-141 removed it for the first release; it can come back with a machine editor adopted for the
+platform.)
 
 ## The system at a glance
 
@@ -131,6 +132,16 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 - **Member changes made by hand, outside the skills: `./stack update`, then
   `./stack land --push`** (main checkout). `land` commits the members' new pointers
   (`land <members>: …`) and pushes only when every commit ahead is a land commit.
+- **Releases** (JSW-141): the workspace and each member run the plugin's generic release pair
+  (`.github/workflows/cut-release.yml` and `release.yml`, the logic in `.github/release/release.sh`): copies of
+  `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/release/`, never edited here (copy the templates again). Release the
+  members first (Actions → Cut release in each, then merge its draft PR): the workspace's cut pins each member at its
+  latest `vX.Y.Z` tag, which must contain the commit `development` pins, or fails before pushing anything and names each
+  member to release first. The first release's order: the plugin (v0.11.0: its `development` is past v0.10.0 once
+  JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
+  tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
+  The back-merge keeps `development`'s pins.
+  The version lives only in tags: no version field or file anywhere.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
@@ -175,7 +186,7 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 | -- | -- |
 | This workspace's stack, its instances, regenerating it | *The stack* above, `stack.d/STACK.md`, `stack.d/README.md`, `jira-sdlc-plugin/plugins/stack/README.md` and its `skills/_shared/contract.md` |
 | What the plugin does, its concepts, the three skills end to end | `jira-sdlc-plugin/plugins/jira-sdlc/README.md`, `jira-sdlc-plugin/docs/task-lifecycle/` |
-| The branching and release process, CI | `jira-sdlc-plugin/docs/process/SDLC.md`, `docs/process/CI.md` |
+| The branching and release process, CI | `jira-sdlc-plugin/docs/process/SDLC.md`, `docs/process/CI.md`; the release workflows: `docs/STEP-BY-STEP-INSTALLATION/first-tasks/create-a-release-cycle.md` |
 | A project's `.jst/` keys, reading config safely | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/project-config.md` |
 | `jira.sh`, branch naming, PR bases | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/jira-api-reference.md` |
 | Workspaces with member repos (this layout) | `jira-sdlc-plugin/docs/submodules/` (`SUBMODULES.md`, `repos-sh.md`, `troubleshooting.md`) |
