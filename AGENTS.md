@@ -8,7 +8,7 @@ other.
 
 | Member | Repository | What it is | Its own rules |
 | -- | -- | -- | -- |
-| `jira-sdlc-plugin/` | `sdlctools/plugins` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
+| `jira-sdlc-plugin/` | `sdlctools/plugins` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below; and `/stack:release`, JSW-143, its release workflows: see *Releases*) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
 
 A member's rules bind inside that member. Read them before changing anything there; this
@@ -73,9 +73,9 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   frees it. A job takes `--kind job` (4-7), a playground its N from `clone` (8-15). There are no hooks: the
   executor's step 1a, the reviewer's cleanup, the QA skill and the web app run these verbs themselves
   (`.jst/bootstrap.sh` and `.jst/teardown.sh` are gone).
-- **`/stack:survey` and `/stack:build`** regenerate it: run them from this checkout's plugin
+- **`/stack:survey` and `/stack:build`** regenerate it (and **`/stack:release`** the release workflows, JSW-143): run them from this checkout's plugin
   (`claude --plugin-dir jira-sdlc-plugin/plugins/stack`), or from the app's Stack tab. They never push: each commits on
-  a local branch (`stack/survey`, `stack/build`, members first), which jira-sdlc delivers (`repos.sh deliver`, the
+  a local branch (`stack/survey`, `stack/build`, `stack/release`, members first), which jira-sdlc delivers (`repos.sh deliver`, the
   Stack tab's runs do it) as PRs into `development`. `/stack:build` ends with the trial (the stack plugin's
   `stack-trial.sh --ref <sha>`, from the main checkout): the instance's whole lifecycle, then clone, discard and update
   in a scratch main checkout.
@@ -132,12 +132,19 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 - **Member changes made by hand, outside the skills: `./stack update`, then
   `./stack land --push`** (main checkout). `land` commits the members' new pointers
   (`land <members>: …`) and pushes only when every commit ahead is a land commit.
-- **Releases** (JSW-141): the workspace and each member run the plugin's generic release pair
-  (`.github/workflows/cut-release.yml` and `release.yml`, the logic in `.github/release/release.sh`): copies of
-  `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/release/`, never edited here (copy the templates again). Release the
-  members first (Actions → Cut release in each, then merge its draft PR): the workspace's cut pins each member at its
+- **Releases** (JSW-141, JSW-143): the workspace and each member run the stack plugin's generic release pair
+  (`.github/workflows/cut-release.yml` and `release.yml`, the logic in `.github/release/release.sh`), and the workspace
+  `release-all.yml` too: copies of `jira-sdlc-plugin/plugins/stack/skills/_shared/release/`, never edited here
+  (`/stack:release` copies them again; `bash jira-sdlc-plugin/scripts/check-release.sh --copies . jira-sdlc-web` checks
+  them). **Actions → Release all** ships the set: each member of `stack.d/STACK.md`'s `Release members:` line whose pin
+  isn't released gets its own Cut release, its release PR merged and its tag awaited (a released one is skipped, a
+  failure stops it), then the workspace's cut opens its release PR, listing each member's version, for you to merge. It
+  needs the `RELEASE_MEMBERS_TOKEN` secret (Contents, Pull requests and Actions: write, on the members and the
+  workspace), with which the release PR is also opened, so its Contracts check runs. By hand: release the members first
+  (Actions → Cut release in each, then merge its draft PR): the workspace's cut pins each member at its
   latest `vX.Y.Z` tag, which must contain the commit `development` pins, or fails before pushing anything and names each
-  member to release first. The first release's order: the plugin (v0.11.0: its `development` is past v0.10.0 once
+  member to release first. The app's Stack tab shows each repo's latest release and the members a workspace release
+  pinned (read-only). The first release's order: the plugin (v0.11.0: its `development` is past v0.10.0 once
   JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
   tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
   The back-merge keeps `development`'s pins.
@@ -184,7 +191,7 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
 
 | Question | Read |
 | -- | -- |
-| This workspace's stack, its instances, regenerating it | *The stack* above, `stack.d/STACK.md`, `stack.d/README.md`, `jira-sdlc-plugin/plugins/stack/README.md` and its `skills/_shared/contract.md` |
+| This workspace's stack, its instances, regenerating it, its release workflows | *The stack* above, `stack.d/STACK.md`, `stack.d/README.md`, `jira-sdlc-plugin/plugins/stack/README.md` and its `skills/_shared/contract.md` |
 | What the plugin does, its concepts, the three skills end to end | `jira-sdlc-plugin/plugins/jira-sdlc/README.md`, `jira-sdlc-plugin/docs/task-lifecycle/` |
 | The branching and release process, CI | `jira-sdlc-plugin/docs/process/SDLC.md`, `docs/process/CI.md`; the release workflows: `docs/STEP-BY-STEP-INSTALLATION/first-tasks/create-a-release-cycle.md` |
 | A project's `.jst/` keys, reading config safely | `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/project-config.md` |

@@ -194,6 +194,21 @@ none
 - `frontend/node_modules` is copied from main only when missing. A branch that changes
   `package.json`/`yarn.lock` needs `yarn install` in the worktree.
 
+## Release
+
+Written by /stack:release's decisions (JSW-143). The two lines under the table are read by
+`.github/release/release.sh release-config` (`release-all.yml`).
+
+| Decision | Value | Why |
+| -- | -- | -- |
+| Default bump | `minor` | the release workflows' default; a Release all run may name another |
+| Members released with the workspace | `jira-sdlc-plugin jira-sdlc-web`, in that order | the plugin first: the web app's contract tests read its contracts at the pin (AGENTS.md, *Releases*) |
+| Credential | `RELEASE_MEMBERS_TOKEN` | Release all runs each member's cut and merges its release PR in another repo, which the built-in token can't; the workspace's release PR is then opened with it, so its Contracts check runs on the released set |
+| Workflows | `cut-release.yml`, `release.yml`, `release-all.yml` here; the pair in each member | copied unchanged from the stack plugin's templates (`check-release.sh --copies`) |
+
+Release bump: minor
+Release members: jira-sdlc-plugin jira-sdlc-web
+
 ## Changes
 
 - 2026-11-24 jst-survey: written. Asked: the instance DB (a copy of main's), the venv (own per
@@ -207,3 +222,4 @@ none
   of 128.
 - 2026-12-14 JSW-140: the plugin repo is `sdlctools/plugins`, its docs site `sdlctools.github.io/plugins`: the
   docs-site 404 note is gone from *Notes*.
+- 2026-12-15 JSW-143: the *Release* section (/stack:release's decisions), and `release-all.yml` beside the pair.
