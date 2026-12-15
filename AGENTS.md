@@ -136,8 +136,11 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   (`.github/workflows/cut-release.yml` and `release.yml`, the logic in `.github/release/release.sh`): copies of
   `jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/release/`, never edited here (copy the templates again). Release the
   members first (Actions → Cut release in each, then merge its draft PR): the workspace's cut pins each member at its
-  latest `vX.Y.Z` tag, which must contain the commit `development` pins, or stops naming the member to release first;
-  it reads the private members' tags with the `RELEASE_MEMBERS_TOKEN` secret. The back-merge keeps `development`'s pins.
+  latest `vX.Y.Z` tag, which must contain the commit `development` pins, or fails before pushing anything and names each
+  member to release first. The first release's order: the plugin (v0.11.0: its `development` is past v0.10.0 once
+  JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
+  tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
+  The back-merge keeps `development`'s pins.
   The version lives only in tags: no version field or file anywhere.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only

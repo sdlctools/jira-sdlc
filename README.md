@@ -78,10 +78,12 @@ Every repository here releases the same way, with the generic release workflows 
 it tags `vX.Y.Z` and publishes the GitHub Release. The version lives only in the tag.
 
 **This repository pins its members at their releases.** Its cut moves each member to that member's latest release,
-which must contain the commit `development` pins; otherwise the cut stops and names the member to release first. So
-a release of the platform is the plugin and the web app at released versions that were developed together, and its
-release notes list each one. Release the members first, then this repository. `development` keeps pinning the
-members' latest work. How it works:
+which must contain the commit `development` pins. Otherwise the cut fails before pushing anything and names each
+member to release first. So a release of the platform is the plugin and the web app at released versions that were
+developed together, and its release notes list each one. `development` keeps pinning the members' latest work.
+
+Release the members first, then this repository. The first release goes in this order: the plugin (v0.11.0: its
+`development` is past v0.10.0), then jira-sdlc-web (v0.1.0, its first), then the cut here. How it works:
 [Create a release cycle](https://sdlctools.github.io/plugins/docs/step-by-step-installation/create-a-release-cycle).
 
 ## License
