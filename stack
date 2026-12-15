@@ -130,7 +130,7 @@ SERVICES="api dagster frontend"
 # Python and Vite hot-reloads front-end code, so they restart only for new packages. Dagster's code server keeps
 # pipeline/ and the core code its sensor and schedules import, so it restarts for those (runs start fresh per run).
 update_needs() {
-  [ "$1" = "$MEMBER" ] || return 0   # the plugin: the app runs its scripts from this checkout; Settle: no service
+  [ "$1" = "$MEMBER" ] || return 0   # the plugin: the app runs its scripts from this checkout
   grep -qE '^(backend|pipeline)/requirements\.txt$' <<<"$2" && echo api dagster
   grep -qE '^frontend/(package\.json|yarn\.lock)$' <<<"$2" && echo frontend
   grep -qE '^(pipeline/.*\.(py|yaml)|backend/server/core/[^/]*\.py)$' <<<"$2" && echo dagster
@@ -163,16 +163,6 @@ update_install() {
       fi
       grep -qE '^(stack|stack\.d/.*|ops/.*)$' <<<"$files" \
         && log "  $r: $(warn "its stack or compose file changed"): running services keep their settings; ./stack stop --infra && ./stack start applies a compose change"
-      ;;
-    jira-sdlc-machines)   # Settle: its packages, the engine's and the simulator's
-      if grep -qE '^package(-lock)?\.json$' <<<"$files"; then
-        if (cd "$ROOT/$r" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2
-        then log "  $r: $(ok "npm ci")"; else log "  $r: $(bad "npm ci failed")"; rc=1; fi
-      fi
-      if grep -qE '^sim/package(-lock)?\.json$' <<<"$files"; then
-        if (cd "$ROOT/$r/sim" && PATH="$NODE_BIN:$PATH" npm ci --silent --no-audit --no-fund) >&2
-        then log "  $r: $(ok "npm ci (sim)")"; else log "  $r: $(bad "npm ci (sim) failed")"; rc=1; fi
-      fi
       ;;
   esac
   return $rc

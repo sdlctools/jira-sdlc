@@ -10,10 +10,11 @@ other.
 | -- | -- | -- | -- |
 | `jira-sdlc-plugin/` | `sdlctools/plugins` (public) | the Claude Code plugin marketplace with two plugins: **jira-sdlc** (`plugins/jira-sdlc/`: the assigner, executor and reviewer skills, `jst-install`, and their scripts) and **stack** (`plugins/stack/`, JSW-131: `/stack:survey` and `/stack:build`, which give any project a `./stack` under stack contract 3, with or without jira-sdlc; see *The stack* below) | `jira-sdlc-plugin/AGENTS.md`, `plugins/stack/README.md` |
 | `jira-sdlc-web/` | `sdlctools/jira-sdlc-web` | the web control plane (Django + Dagster + React) for every jira-sdlc managed project | `jira-sdlc-web/AGENTS.md`, `jira-sdlc-web/frontend/CLAUDE.md` |
-| `jira-sdlc-machines/` | `sdlctools/jira-sdlc-machines` | **Settle**: the declared state machines (ordered rules over named facts, idea 24), their JS engine, the XState and SCXML generators, the agreement test, a shadow driver and the simulator (`npm run sim`, 127.0.0.1:8890). The machines' definitions move into the plugin with the conversion issue; Settle keeps the engine and the tools | `jira-sdlc-machines/README.md` |
 
 A member's rules bind inside that member. Read them before changing anything there; this
-file only covers what spans both.
+file only covers what spans both. (Settle, the state machines' engine and tools in `sdlctools/jira-sdlc-machines`, was
+a third member until JSW-141 removed it for the first release; it can come back with a machine editor adopted for the
+platform.)
 
 ## The system at a glance
 

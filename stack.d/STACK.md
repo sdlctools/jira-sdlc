@@ -13,17 +13,17 @@ is the web control plane: Django + DRF on Postgres (the read model), Dagster (sy
 15 min and a sensor that runs Setup actions), and a React/Vite frontend that proxies `/api`,
 `/admin` and `/static` to Django. The web app runs the sibling plugin member's scripts (`JSW_PLUGIN_ROOT`)
 and parses what they print. It reads every registered project's git, Jira and Claude Code / Muse
-transcripts. `jira-sdlc-machines` (Settle) holds the state machines' engine and tools; it runs nothing the
-stack starts (its simulator, `npm run sim`, is run by hand).
+transcripts.
+`jira-sdlc-machines` (Settle, the state machines' engine and tools) was a third member until JSW-141 removed it.
 
 ## Project type
 
 |  | Value | Evidence |
 | -- | -- | -- |
-| Repo layout | `submodules` | `repo_strategy` row: members `jira-sdlc-plugin` (the plugin, a toolchain), `jira-sdlc-web` (the web app, all services) and `jira-sdlc-machines` (Settle, a toolchain). Every submodule in `.gitmodules` is a member |
+| Repo layout | `submodules` | `repo_strategy` row: members `jira-sdlc-plugin` (the plugin, a toolchain) and `jira-sdlc-web` (the web app, all services). Every submodule in `.gitmodules` is a member |
 | Run pattern | `submodule-workspace` (`spa-api` in `jira-sdlc-web`, plus a Dagster worker) | every service lives in the `jira-sdlc-web` member. The plugin member runs nothing, but an instance uses its scripts |
 
-Members: jira-sdlc-plugin jira-sdlc-web jira-sdlc-machines
+Members: jira-sdlc-plugin jira-sdlc-web
 
 ## Components
 
