@@ -203,7 +203,7 @@ Written by /stack:release's decisions (JSW-143). The two lines under the table a
 | -- | -- | -- |
 | Default bump | `minor` | the release workflows' default; a Release all run may name another |
 | Members released with the workspace | `jira-sdlc-plugin jira-sdlc-web`, in that order | the plugin first: the web app's contract tests read its contracts at the pin (AGENTS.md, *Releases*) |
-| Credential | `RELEASE_MEMBERS_TOKEN` | Release all runs each member's cut and merges its release PR in another repo, which the built-in token can't; the workspace's release PR is then opened with it, so its Contracts check runs on the released set |
+| Credential | `RELEASE_MEMBERS_TOKEN`: Contents and Pull requests write, Actions read, on the members and the workspace | Release all cuts each member itself (pushes its release branch, opens and merges its PR) in another repo, which the built-in token can't; it starts no member workflow, so no Actions write; the workspace's release PR is then opened with it, so its Contracts check runs on the released set |
 | Workflows | `cut-release.yml`, `release.yml`, `release-all.yml` here; the pair in each member | copied unchanged from the stack plugin's templates (`check-release.sh --copies`) |
 
 Release bump: minor

@@ -137,10 +137,12 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   `release-all.yml` too: copies of `jira-sdlc-plugin/plugins/stack/skills/_shared/release/`, never edited here
   (`/stack:release` copies them again; `bash jira-sdlc-plugin/scripts/check-release.sh --copies . jira-sdlc-web` checks
   them). **Actions → Release all** ships the set: each member of `stack.d/STACK.md`'s `Release members:` line whose pin
-  isn't released gets its own Cut release, its release PR merged and its tag awaited (a released one is skipped, a
-  failure stops it), then the workspace's cut opens its release PR, listing each member's version, for you to merge. It
-  needs the `RELEASE_MEMBERS_TOKEN` secret (Contents, Pull requests and Actions: write, on the members and the
-  workspace), with which the release PR is also opened, so its Contracts check runs. By hand: release the members first
+  isn't released is cut by release-all itself (its `release/X.Y.Z` pushed, its release PR opened and merged, which
+  starts the member's own `release.yml`) and its tag awaited (a released one is skipped, a failure stops it, a failed
+  `release.yml` named by its run); it starts no workflow in a member, so a member's first release works too. Then the
+  workspace's cut opens its release PR, listing each member's version, for you to merge. It needs the
+  `RELEASE_MEMBERS_TOKEN` secret (Contents and Pull requests: write, Actions: read, on the members and the workspace),
+  with which the release PR is also opened, so its Contracts check runs. By hand: release the members first
   (Actions → Cut release in each, then merge its draft PR): the workspace's cut pins each member at its
   latest `vX.Y.Z` tag, which must contain the commit `development` pins, or fails before pushing anything and names each
   member to release first. The app's Stack tab shows each repo's latest release and the members a workspace release
