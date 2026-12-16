@@ -154,7 +154,12 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   (JSW-147), one record per repo: each repo's own `stack.d/STACK.md` has its `Branches: .` line (the plugin's is the
   stack plugin's short document), and the workspace's names no member's. `release.sh` reads them (`branches <member>`
   in a checkout's member folder; Release all at the commit the workspace pins, refusing a member that records none),
-  and the copies name no branch.
+  and the copies name no branch. jira-sdlc reads the same lines (JSW-148: its skills, `repos.sh`, `pr_base`,
+  statuscheck's `base_branch`/`production_branch` rows and the web app; a member's base is its own document's, not
+  `.gitmodules`'): it reads no branch from `.jst/`, and a project with no record FAILs statuscheck, naming
+  `/stack:survey` (each managed project is surveyed once: the app's Stack tab, or `jst-install`). This workspace's
+  `.jst/jira-sdlc-tools.env` still sets `DEFAULT_BASE_BRANCH` and `PRODUCTION_BRANCH` for now, for the main checkout's
+  older plugin only (it drives JSW-146's landings); they go once the story has landed there.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
