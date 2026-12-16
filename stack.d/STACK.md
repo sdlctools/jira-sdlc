@@ -25,6 +25,21 @@ transcripts.
 
 Members: jira-sdlc-plugin jira-sdlc-web
 
+## Branches
+
+| Repo | Base | Production | Why |
+| -- | -- | -- | -- |
+| this repo (`.`) | `development` | `main` | features and landings merge into `development`; `main` is released (Release all's cut, a hotfix's landing) |
+
+Each member's branches are its own `stack.d/STACK.md`'s, never a line here: `jira-sdlc-plugin`'s (the short document)
+and `jira-sdlc-web`'s both record `development` and `main`. Release all reads them at the commits this workspace pins;
+a checkout reads them in the member's folder (`.github/release/release.sh branches <member>`).
+
+Hotfixes: `hotfix/<name>` is cut from the production branch and its pull request goes into it; the merge is a patch
+release (`release.yml` tags it), merged back into the base.
+
+Branches: . base=development production=main
+
 ## Components
 
 | Component | What it does | Runs as | Listens on (main) | Ready when |
@@ -223,3 +238,6 @@ Release members: jira-sdlc-plugin jira-sdlc-web
 - 2026-12-14 JSW-140: the plugin repo is `sdlctools/plugins`, its docs site `sdlctools.github.io/plugins`: the
   docs-site 404 note is gone from *Notes*.
 - 2026-12-15 JSW-143: the *Release* section (/stack:release's decisions), and `release-all.yml` beside the pair.
+- 2026-12-16 JSW-147: *Branches*, this repo's base and production branch, which the release workflows read
+  (`.github/release/release.sh branches`); the copies name no branch any more. Each member records its own, in its own
+  document (one record per repo).

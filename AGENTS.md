@@ -109,8 +109,11 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   pointers are moved by the lander (JSW-88, below). A story's branch is cut in the workspace and each member it touches;
   its features are cut from it once the story machine reads them ready (`repos.sh next`; `repos.sh advance`
   cuts them), land into it, and the story lands into `development` once
-  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories-spec.md`, §19 the skills' part). Hotfix runs with members
-  aren't supported yet.
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories-spec.md`, §19 the skills' part). A hotfix with members
+  (JSW-149) is cut in the workspace and each member it touches from that repo's own production branch (each
+  `stack.d/STACK.md`'s), each member's PR targets it, and the lander pins their merge commits on the workspace's hotfix
+  branch, whose landing PR goes into the workspace's production (`jira-sdlc-plugin/docs/process/SDLC.md` §4); the
+  back-merge into `development` stays `release.yml`'s.
 - **One PR per change, based on `development`: never stack PRs.** When one change builds on
   another, open the second PR after the first merges, from a branch cut from the new
   `development`. A PR based on another PR's branch lands there if it is merged before GitHub
@@ -150,7 +153,16 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
   tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
   The back-merge keeps `development`'s pins.
-  The version lives only in tags: no version field or file anywhere.
+  The version lives only in tags: no version field or file anywhere. **The branches** live only in the stack documents
+  (JSW-147), one record per repo: each repo's own `stack.d/STACK.md` has its `Branches: .` line (the plugin's is the
+  stack plugin's short document), and the workspace's names no member's. `release.sh` reads them (`branches <member>`
+  in a checkout's member folder; Release all at the commit the workspace pins, refusing a member that records none),
+  and the copies name no branch. jira-sdlc reads the same lines (JSW-148: its skills, `repos.sh`, `pr_base`,
+  statuscheck's `base_branch`/`production_branch` rows and the web app; a member's base is its own document's, not
+  `.gitmodules`'): it reads no branch from `.jst/`, and a project with no record FAILs statuscheck, naming
+  `/stack:survey` (each managed project is surveyed once: the app's Stack tab, or `jst-install`). This workspace's
+  `.jst/jira-sdlc-tools.env` still sets `DEFAULT_BASE_BRANCH` and `PRODUCTION_BRANCH` for now, for the main checkout's
+  older plugin only (it drives JSW-146's landings); they go once the story has landed there.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
