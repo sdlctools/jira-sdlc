@@ -160,9 +160,7 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   and the copies name no branch. jira-sdlc reads the same lines (JSW-148: its skills, `repos.sh`, `pr_base`,
   statuscheck's `base_branch`/`production_branch` rows and the web app; a member's base is its own document's, not
   `.gitmodules`'): it reads no branch from `.jst/`, and a project with no record FAILs statuscheck, naming
-  `/stack:survey` (each managed project is surveyed once: the app's Stack tab, or `jst-install`). This workspace's
-  `.jst/jira-sdlc-tools.env` still sets `DEFAULT_BASE_BRANCH` and `PRODUCTION_BRANCH` for now, for the main checkout's
-  older plugin only (it drives JSW-146's landings); they go once the story has landed there.
+  `/stack:survey` (each managed project is surveyed once: the app's Stack tab, or `jst-install`).
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
