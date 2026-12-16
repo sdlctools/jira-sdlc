@@ -151,9 +151,10 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
   The back-merge keeps `development`'s pins.
   The version lives only in tags: no version field or file anywhere. **The branches** live only in the stack documents
-  (JSW-147): `stack.d/STACK.md`'s `Branches:` lines, the workspace's and one per member, and each member's own
-  document's `Branches: .` line (the plugin's is the stack plugin's short document); `release.sh` reads them and the
-  copies name no branch. A member's two records must agree, or Release all refuses it.
+  (JSW-147), one record per repo: each repo's own `stack.d/STACK.md` has its `Branches: .` line (the plugin's is the
+  stack plugin's short document), and the workspace's names no member's. `release.sh` reads them (`branches <member>`
+  in a checkout's member folder; Release all at the commit the workspace pins, refusing a member that records none),
+  and the copies name no branch.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
