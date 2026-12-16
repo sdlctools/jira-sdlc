@@ -233,12 +233,4 @@ them from `stack.d/stack.conf` (`RELEASE_BUMP`, `RELEASE_MEMBERS`).
   document (one record per repo).
 - 2026-12-16 JSW-151 (stack contract 4): the members, branches and release decisions move to `stack.d/stack.conf`;
   this document is prose. `.gitmodules` names no branch (each member's base is its own `stack.conf`'s), and the
-  workspace's copy of `stack.d/resources.conf` is gone (its callers read `jira-sdlc-web/stack.d/resources.conf`). The
-  two lines below stay only until the main checkout runs a plugin, a web app and a root `./stack` with JSW-151
-  (`./stack update` after it lands): those older ones read the members and this repo's branches from them.
-
-## Transitional (JSW-151)
-
-Members: jira-sdlc-plugin jira-sdlc-web
-
-Branches: . base=development production=main
+  workspace's copy of `stack.d/resources.conf` is gone (its callers read `jira-sdlc-web/stack.d/resources.conf`).

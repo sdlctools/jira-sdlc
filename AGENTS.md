@@ -72,9 +72,7 @@ JSW-151):
   `JST_MEMBERS` is retired), the branches and the release decisions; each member has its own (`MEMBERS=none`, its own
   branches: `./stack clone` cuts each member's playground branch from it; `.gitmodules` names no branch).
   **`stack.d/STACK.md`** is the survey's document, for people (under `.jst/` until JSW-133): the decisions the stack is
-  built from, and why. Until the main checkout runs JSW-151's plugin, web app and root `./stack` (`./stack update`
-  after it lands), each `STACK.md` keeps a *Transitional (JSW-151)* section with the old lines those read, and
-  `.jst/jira-sdlc-tools.env` its `JST_MEMBERS`: the follow-up removes them.
+  built from, and why.
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
   lowest free N of `ISSUE_RANGE` (16-31) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
   `./stack status --instance auto` names it; `./stack stop --instance auto` then `./stack teardown --instance auto`
