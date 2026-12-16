@@ -109,8 +109,11 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   pointers are moved by the lander (JSW-88, below). A story's branch is cut in the workspace and each member it touches;
   its features are cut from it once the story machine reads them ready (`repos.sh next`; `repos.sh advance`
   cuts them), land into it, and the story lands into `development` once
-  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories-spec.md`, §19 the skills' part). Hotfix runs with members
-  aren't supported yet.
+  (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/stories-spec.md`, §19 the skills' part). A hotfix with members
+  (JSW-149) is cut in the workspace and each member it touches from that repo's own production branch (each
+  `stack.d/STACK.md`'s), each member's PR targets it, and the lander pins their merge commits on the workspace's hotfix
+  branch, whose landing PR goes into the workspace's production (`jira-sdlc-plugin/docs/process/SDLC.md` §4); the
+  back-merge into `development` stays `release.yml`'s.
 - **One PR per change, based on `development`: never stack PRs.** When one change builds on
   another, open the second PR after the first merges, from a branch cut from the new
   `development`. A PR based on another PR's branch lands there if it is merged before GitHub
