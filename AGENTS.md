@@ -150,7 +150,10 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
   tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
   The back-merge keeps `development`'s pins.
-  The version lives only in tags: no version field or file anywhere.
+  The version lives only in tags: no version field or file anywhere. **The branches** live only in the stack documents
+  (JSW-147): `stack.d/STACK.md`'s `Branches:` lines, the workspace's and one per member, and each member's own
+  document's `Branches: .` line (the plugin's is the stack plugin's short document); `release.sh` reads them and the
+  copies name no branch. A member's two records must agree, or Release all refuses it.
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
