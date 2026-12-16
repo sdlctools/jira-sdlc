@@ -2,7 +2,7 @@
 
 Written by jst-survey on 2026-11-24 from `development` at `9d89b35` (members at their recorded
 commits: `jira-sdlc-web` `93fc703`, `jira-sdlc-plugin` `baff073`). Moved from `.jst/STACK.md` to
-`stack.d/STACK.md` for stack contract 3 (JSW-133), with its members recorded below.
+`stack.d/STACK.md` for stack contract 3 (JSW-133); its values in `stack.d/stack.conf` since stack contract 4 (JSW-151).
 
 ## What it is
 
@@ -18,27 +18,19 @@ transcripts.
 
 ## Project type
 
-|  | Value | Evidence |
-| -- | -- | -- |
-| Repo layout | `submodules` | `repo_strategy` row: members `jira-sdlc-plugin` (the plugin, a toolchain) and `jira-sdlc-web` (the web app, all services). Every submodule in `.gitmodules` is a member |
-| Run pattern | `submodule-workspace` (`spa-api` in `jira-sdlc-web`, plus a Dagster worker) | every service lives in the `jira-sdlc-web` member. The plugin member runs nothing, but an instance uses its scripts |
-
-Members: jira-sdlc-plugin jira-sdlc-web
+A workspace of git submodules, run as the `submodule-workspace` pattern. Its members (`stack.d/stack.conf`'s `MEMBERS`)
+are every submodule in `.gitmodules`: `jira-sdlc-plugin` (the plugin, a toolchain: it runs nothing, but an instance
+uses its scripts) and `jira-sdlc-web` (the web app, all the services: `spa-api` plus a Dagster worker).
 
 ## Branches
 
-| Repo | Base | Production | Why |
-| -- | -- | -- | -- |
-| this repo (`.`) | `development` | `main` | features and landings merge into `development`; `main` is released (Release all's cut, a hotfix's landing) |
-
-Each member's branches are its own `stack.d/STACK.md`'s, never a line here: `jira-sdlc-plugin`'s (the short document)
-and `jira-sdlc-web`'s both record `development` and `main`. Release all reads them at the commits this workspace pins;
-a checkout reads them in the member's folder (`.github/release/release.sh branches <member>`).
-
-Hotfixes: `hotfix/<name>` is cut from the production branch and its pull request goes into it; the merge is a patch
-release (`release.yml` tags it), merged back into the base.
-
-Branches: . base=development production=main
+Features and landings merge into `development`, and `main` is released, by Release all's cut or a hotfix's landing
+(`stack.d/stack.conf`'s `BASE_BRANCH` and `PRODUCTION_BRANCH`). Each member's branches are its own `stack.d/stack.conf`'s,
+never named here (one record per repo): `jira-sdlc-plugin`'s and `jira-sdlc-web`'s both record `development` and
+`main`. Release all reads them at the commits this workspace pins; a checkout reads them in the member's folder
+(`.github/release/release.sh branches <member>`), and so does `./stack clone`, to cut each member's playground branch
+from its own base (`.gitmodules` names no branch). Hotfixes: `hotfix/<name>` is cut from the production branch and its
+pull request goes into it; the merge is a patch release (`release.yml` tags it), merged back into the base.
 
 ## Components
 
@@ -51,12 +43,12 @@ Branches: . base=development production=main
 | plugin scripts | `jira.sh`, `statuscheck.sh`, `gh.sh` run by the api/dagster as subprocesses | not a service | none | not run by the stack |
 | docs site | `jira-sdlc-plugin/website` (Docusaurus, built from `docs/`) | `npm start` / `npm run build` by hand, CI `docs.yml` | none | not run by the stack (decided) |
 
-The stack exists: `jira-sdlc-web/stack` (`# stack-contract: 3` since JSW-133, first copied from
+The stack exists: `jira-sdlc-web/stack` (`# stack-contract: 4` since JSW-151, 3 since JSW-133, first copied from
 controlfreak@ada8bed) with `stack.d/lib.sh`, `stack.d/main.sh`, `stack.d/resources.conf`,
-`stack.d/compose.instance.yml` and its own `stack.d/STACK.md` (`Members: none`). It has `status`, `start`,
+`stack.d/compose.instance.yml` and its own `stack.d/stack.conf` (`MEMBERS=none`). It has `status`, `start`,
 `stop [--infra]`, `teardown`, `bootstrap`, `restart`, `logs`, each with `--instance N|auto`, and the member's own
 `clone`, `discard` and `update`. An instance's `start` ends with `{"instance": N, "urls": {…}}` on stdout. The root
-`./stack` (contract 3) delegates every instance verb to it (see *What the stack needs from the host*), and has the
+`./stack` (contract 4) delegates every instance verb to it (see *What the stack needs from the host*), and has the
 workspace's own `clone`, `discard`, `update` and `land`. No per-checkout hook: `.jst/bootstrap.sh` and
 `.jst/teardown.sh` went with JSW-133, and a host runs `./stack start --instance auto --kind issue` itself.
 
@@ -129,23 +121,24 @@ moved them to the stack plugin's defaults (JSW-135).
 
 - **The values**, from `jira-sdlc-web/stack.d/resources.conf`: `NAME_PREFIX=jsw`, `DB_PORT=53190`,
   `API_PORT=8590`, `DAGSTER_PORT=8690`, `FRONTEND_PORT=8790`, `SUBNET=10.231.0.0/16`,
-  `ISSUE_RANGE=16-31`, `PLAYGROUND_RANGE=8-15`, `JOB_RANGE=4-7`, `TRIAL_RANGE=2-3` (stack contract 3:
+  `ISSUE_RANGE=16-31`, `PLAYGROUND_RANGE=8-15`, `JOB_RANGE=4-7`, `TRIAL_RANGE=2-3` (stack contract 4:
   aligned blocks, one CIDR each), `PORT_BASE=23000`, `PORT_COUNT=128`, `PORTS_PER_INSTANCE=4`
   (*Instances and ports*), `SHARED_PORTS=53190` (the main Postgres an instance's first start copies).
   Chosen clear of ControlFreak (10.229/16, 21000-), CTA (20000-), THS (22000-) and sublimationapp
   (10.222.x) (`docs/architecture.md` §7, §10).
 - **Per instance** (JSW-30): the services on 127.0.0.1 at `23000 + 4(N-1)` (api), `+1` (Dagster),
   `+2` (frontend), `+3` spare, named `i<N>.localhost`. Postgres on its own /24 (10.231.N.0/24) at .20:5432, no
-  host port. `./stack` hands out N itself (stack contract 3): an issue worktree's is the lowest free N of
+  host port. `./stack` hands out N itself (stack contract 4): an issue worktree's is the lowest free N of
   `ISSUE_RANGE` (`./stack start --instance auto --kind issue`, the executor), a job's of `JOB_RANGE` (`--kind job`, the
   app), a playground's of `PLAYGROUND_RANGE` (`./stack clone`). N's home's owner file is the one record of it, read
   back with `./stack status --instance auto` and by the app, never recomputed from the key.
 - **Names it makes**. Main: compose project `jsw`, container `jsw-postgres`, volume `jsw_pgdata`.
   Instance N: compose project `jsw-i<N>`, container `jsw-i<N>-postgres`, volume
   `jsw-i<N>_pgdata`, network `jsw-net-i<N>`, home `~/.local/state/jsw/i<N>`.
-- **The root `./stack`** (stack contract 3) has the main checkout's verbs (`clone`, `discard` and `update`: the stack
+- **The root `./stack`** (stack contract 4) has the main checkout's verbs (`clone`, `discard` and `update`: the stack
   plugin's `stack.d/main.sh`, unchanged, with the root's hooks for `update`; and the workspace's own `land`), over the
-  members on the `Members:` line, and delegates every other verb to `jira-sdlc-web/stack` in the same checkout,
+  members in `stack.d/stack.conf`'s `MEMBERS`, reads `jira-sdlc-web/stack.d/resources.conf` (the workspace has no copy
+  of its own), and delegates every other verb to `jira-sdlc-web/stack` in the same checkout,
   passing `STACK_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web` (from its own `STACK_MAIN_CHECKOUT`, else the
   contract's `main_worktree`: the git common dir's parent). `STACK_INSTANCE_HOME` reaches the member as it is.
 - **Prerequisites** (the member's step "Check the host"): git, Docker with compose v2, `curl`, `ss`, `setsid`, Python
@@ -211,8 +204,8 @@ none
 
 ## Release
 
-Written by /stack:release's decisions (JSW-143). The two lines under the table are read by
-`.github/release/release.sh release-config` (`release-all.yml`).
+Written by /stack:release's decisions (JSW-143); `.github/release/release.sh release-config` (`release-all.yml`) reads
+them from `stack.d/stack.conf` (`RELEASE_BUMP`, `RELEASE_MEMBERS`).
 
 | Decision | Value | Why |
 | -- | -- | -- |
@@ -220,9 +213,6 @@ Written by /stack:release's decisions (JSW-143). The two lines under the table a
 | Members released with the workspace | `jira-sdlc-plugin jira-sdlc-web`, in that order | the plugin first: the web app's contract tests read its contracts at the pin (AGENTS.md, *Releases*) |
 | Credential | `RELEASE_MEMBERS_TOKEN`: Contents and Pull requests write, Actions read, on the members and the workspace | Release all cuts each member itself (pushes its release branch, opens and merges its PR) in another repo, which the built-in token can't; it starts no member workflow, so no Actions write; the workspace's release PR is then opened with it, so its Contracts check runs on the released set |
 | Workflows | `cut-release.yml`, `release.yml`, `release-all.yml` here; the pair in each member | copied unchanged from the stack plugin's templates (`check-release.sh --copies`) |
-
-Release bump: minor
-Release members: jira-sdlc-plugin jira-sdlc-web
 
 ## Changes
 
@@ -241,3 +231,14 @@ Release members: jira-sdlc-plugin jira-sdlc-web
 - 2026-12-16 JSW-147: *Branches*, this repo's base and production branch, which the release workflows read
   (`.github/release/release.sh branches`); the copies name no branch any more. Each member records its own, in its own
   document (one record per repo).
+- 2026-12-16 JSW-151 (stack contract 4): the members, branches and release decisions move to `stack.d/stack.conf`;
+  this document is prose. `.gitmodules` names no branch (each member's base is its own `stack.conf`'s), and the
+  workspace's copy of `stack.d/resources.conf` is gone (its callers read `jira-sdlc-web/stack.d/resources.conf`). The
+  two lines below stay only until the main checkout runs a plugin, a web app and a root `./stack` with JSW-151
+  (`./stack update` after it lands): those older ones read the members and this repo's branches from them.
+
+## Transitional (JSW-151)
+
+Members: jira-sdlc-plugin jira-sdlc-web
+
+Branches: . base=development production=main

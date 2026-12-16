@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
-# stack-contract: 3
+# stack-contract: 4
 # stack: the jira-sdlc workspace's stack. The whole app is the jira-sdlc-web member, which has its
-# own ./stack (stack contract 3); every instance verb is handed to it, with its arguments. Written from the survey's
-# document, stack.d/STACK.md (its Members: line names the members), moved to contract 3 by JSW-133; the decisions are
-# in stack.d/README.md.
+# own ./stack (stack contract 4); every instance verb is handed to it, with its arguments. Written from the survey's
+# document, stack.d/STACK.md, and its values, stack.d/stack.conf (MEMBERS names the members); moved to contract 3 by
+# JSW-133, to contract 4 by JSW-151; the decisions are in stack.d/README.md.
 #
 #   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N|auto [--kind issue|job]]
 #   (--instance auto: the N this checkout holds; in one that holds none, start and bootstrap take the lowest free N of
-#   --kind's range and record it, the member's stack does: stack contract 3, ./stack's own numbers. bootstrap and
+#   --kind's range and record it, the member's stack does: stack contract 4, ./stack's own numbers. bootstrap and
 #   start begin with the member's "Check the host". The main checkout runs no instance: the member's stack refuses
 #   --instance there, except stop and teardown of an orphan's N)
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
 #
-# The main checkout's verbs (stack contract 3: clone, discard and update, stack.d/main.sh, the stack plugin's example's,
+# The main checkout's verbs (stack contract 4: clone, discard and update, stack.d/main.sh, the stack plugin's example's,
 # copied unchanged; this file supplies update's hooks, below). Their progress goes to stderr, their JSON line last on
 # stdout:
 #   ./stack clone <name> [--base <b>]
 #                           a playground: playground/<name> in the workspace (from origin/<b>, default the branch
-#                           the main checkout is on) and in every member (from origin/<its .gitmodules branch>),
-#                           nothing pushed (a submodule not on the Members: line stays uninitialised), its worktree
+#                           the main checkout is on) and in every member (from origin/<its base>, its own
+#                           stack.d/stack.conf's BASE_BRANCH), nothing pushed (a submodule not in MEMBERS stays
+#                           uninitialised), its worktree
 #                           <worktrees folder>/worktree-playground-<name> (the folder: STACK_WORKTREES_DIR, else
-#                           WORKTREES_DIR in stack.d/resources.conf, else <main checkout>-worktrees), its instance the
+#                           WORKTREES_DIR in the member's stack.d/resources.conf, else <main checkout>-worktrees), its instance the
 #                           lowest free N of PLAYGROUND_RANGE, bootstrapped there (not started).
 #                           → {"playground": {name, path, branch, instance}}
 #   ./stack discard <name> [--confirm]
@@ -34,23 +35,24 @@
 #                           story action, a landing, queued or running; not a sync, liveness, statuscheck or a
 #                           station's pull) it pulls nothing and exits 3 ({"busy": …}), or 4 when that can't be
 #                           read. Otherwise ff-only, install what changed (uv, yarn, npm), migrate, restart only
-#                           what needs it and runs. A member the pull added is checked out on its .gitmodules
-#                           branch. → {"updated": {repos, skipped, restarted}}
+#                           what needs it and runs. A member the pull added is checked out on its base (its own
+#                           stack.d/stack.conf's BASE_BRANCH). → {"updated": {repos, skipped, restarted}}
 # and the workspace's own:
 #   ./stack land [--push]   commit the members' new position in the workspace (one `land <members>: …`
 #                           commit, gitlinks only, commits already on origin only), after ./stack
 #                           update pulled them. --push pushes the workspace too, if it holds only land
 #                           commits
-# Each refuses a bad stack.d/resources.conf (its ranges) before touching anything, and runs in the main checkout only.
+# Each refuses a bad resources.conf (its ranges) before touching anything, and runs in the main checkout only.
 #
 # The member's stack can't find the workspace's main checkout from inside a submodule, so this one tells it:
 # STACK_MAIN_CHECKOUT=<workspace main checkout>/jira-sdlc-web. The workspace's main checkout: the contract's
 # STACK_MAIN_CHECKOUT, else main_worktree (the git common dir's parent, stack.d/lib.sh), never git's worktree list.
 # STACK_INSTANCE_HOME reaches the member as it is.
 #
-# stack.d/resources.conf is a copy of jira-sdlc-web/stack.d/resources.conf (callers read it here): change both
-# together. stack.d/lib.sh is the stack plugin's example's (the helpers main.sh needs: read_conf, check_ranges,
-# members, main_worktree, refuse).
+# The workspace has no stack.d/resources.conf of its own (stack contract 4): this file, and every caller at the root
+# (the trial, the web app's Resources page), read the member's, jira-sdlc-web/stack.d/resources.conf.
+# stack.d/lib.sh is the stack plugin's example's (the helpers main.sh needs: read_conf, check_ranges, main_worktree,
+# refuse); stack.d/main.sh, the members' reader (members, stackconf_read) with the main checkout's verbs.
 
 set -euo pipefail
 
@@ -63,7 +65,7 @@ NODE_BIN="${JSW_NODE_BIN:-$HOME/.local/share/fnm/aliases/default/bin}"
 UV="${JSW_UV:-$HOME/.local/bin/uv}"
 # shellcheck source=stack.d/lib.sh
 . "$ROOT/stack.d/lib.sh"
-read_conf "$ROOT/stack.d/resources.conf"
+read_conf "$WEB/stack.d/resources.conf"
 STATE_DIR="$HOME/.local/state/$NAME_PREFIX"
 
 # --- the arguments: only what this wrapper needs; the member's stack checks the rest -------------
@@ -99,7 +101,7 @@ for ((i = 0; i < ${#args[@]}; i++)); do
   esac
 done
 # A resources.conf whose ranges are missing, misaligned, overlapping or don't fit is refused before any verb touches
-# anything (stack contract 3); the member's stack checks its own copy again.
+# anything (stack contract 4); the member's stack checks it again.
 check_ranges
 
 if [ -t 1 ]; then C_B='\033[1m' C_OK='\033[32m' C_WARN='\033[33m' C_BAD='\033[31m' C_0='\033[0m'
@@ -110,13 +112,9 @@ warn() { printf "${C_WARN}%s${C_0}" "$*"; }
 bad() { printf "${C_BAD}%s${C_0}" "$*"; }
 
 checked_out() { [ -e "$ROOT/$1/.git" ]; }   # an uninitialized submodule is an empty folder
-# member_name <path>: the member's submodule name in .gitmodules. git keys a member by its name, not its path: its
-# settings (submodule.<name>.branch) and its git dir (modules/<name>).
-member_name() {
-  git config -f "$ROOT/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null \
-    | awk -v p="$1" '$2 == p { k = $1; sub(/^submodule\./, "", k); sub(/\.path$/, "", k); print k; exit }'
-}
-member_branch() { git config -f "$ROOT/.gitmodules" "submodule.$(member_name "$1").branch" || echo development; }
+# member_branch <path>: the member's base, its own stack.d/stack.conf's BASE_BRANCH (stack contract 4: each repo
+# records its own branches; stack.d/main.sh's stackconf_read); nothing, and 1, when it can't be read (SC_ERR says why).
+member_branch() { stackconf_read "$ROOT/$1/stack.d/stack.conf" "$1/stack.d/stack.conf" && printf '%s\n' "$SC_BASE"; }
 
 web_compose() { env -u POSTGRES_PASSWORD docker compose -f "$WEB/ops/docker-compose.yml" "$@"; }
 postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)" ]; }
@@ -138,15 +136,15 @@ update_needs() {
 }
 
 # update_install <repo> <files>: install what the change brings (uv, yarn, npm); its report on stderr. 1 when one
-# failed. The workspace's own pull may add a member: it is checked out here, on its .gitmodules branch.
+# failed. The workspace's own pull may add a member: it is checked out here, on its base (its own stack.conf's).
 update_install() {
   local r=$1 files=$2 rc=0 m mb
   case $r in
     .)
       for m in $(members); do
         checked_out "$m" && continue
-        mb=$(member_branch "$m")
-        if git -C "$ROOT" submodule update -q --init -- "$m" >&2 && git -C "$ROOT/$m" switch -q "$mb" >&2; then
+        if git -C "$ROOT" submodule update -q --init -- "$m" >&2 && mb=$(member_branch "$m") \
+           && git -C "$ROOT/$m" switch -q "$mb" >&2; then
           log "  $m ($mb): $(ok "checked out (new member)"); $(warn "not set up yet"): see its README"
         else log "  $m: $(bad "checkout failed")"; rc=1; fi
       done ;;
@@ -211,7 +209,7 @@ update_restart() { "$MEMBER_STACK" restart "$1" >&2; }
 # or a direct push, the members sit past the commits the workspace pins. land records where they
 # are now in one workspace commit, `land <members>: <what>`, gitlinks only (other changes stay as
 # they are). It never pulls a member (update installs what a pull brings): run ./stack update
-# first. A pointer moves only forward, only for a member on its .gitmodules branch, and only to a
+# first. A pointer moves only forward, only for a member on its base (its own stack.conf's), and only to a
 # commit already on that branch at origin. The workspace is fast-forwarded first (origin may hold
 # a landing already); --push then pushes it, listing what goes out, but only when every commit
 # ahead of origin is a `land` commit: other local work is never pushed here.
@@ -242,7 +240,10 @@ land() {
   for m in "${MEMBERS[@]}"; do checked_out "$m" && timeout 15 git -C "$ROOT/$m" fetch -q origin 2>/dev/null & done; wait
   for m in "${MEMBERS[@]}"; do
     checked_out "$m" || continue
-    want=$(member_branch "$m")
+    if ! stackconf_read "$ROOT/$m/stack.d/stack.conf" "$m/stack.d/stack.conf"; then
+      echo "  $m: $(warn "its base can't be read"): pointer left alone ($SC_ERR)"; warns=$((warns + 1)); continue
+    fi
+    want=$SC_BASE
     pin=$(git -C "$ROOT" ls-tree HEAD -- "$m" | awk '{print $3}')
     head=$(git -C "$ROOT/$m" rev-parse HEAD)
     if [ "$(git -C "$ROOT/$m" branch --show-current)" != "$want" ]; then
@@ -322,6 +323,8 @@ case $VERB in
     # and the skills land its members through the issue's PRs.
     [ "$(readlink -f "$(main_worktree "$ROOT")")" = "$ROOT" ] \
       || refuse "land is for the main checkout ($(main_worktree "$ROOT")); a worktree gets its code from its own branch"
+    # shellcheck source=stack.d/main.sh
+    . "$ROOT/stack.d/main.sh"   # members: stack.d/stack.conf's MEMBERS (stack contract 4)
     members_line=$(members) || exit $?
     MEMBERS=()
     [ -z "$members_line" ] || mapfile -t MEMBERS <<<"$members_line"

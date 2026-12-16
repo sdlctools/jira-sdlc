@@ -57,16 +57,24 @@ them: the plugin's `scripts/check-contracts.sh`, the web's `core/tests/test_cont
 
 ## The stack: this workspace's instances
 
-Every checkout of this workspace runs its own copy of the app through `./stack`, the stack plugin's contract 3
-(`jira-sdlc-plugin/plugins/stack/skills/_shared/contract.md`; this workspace moved to it with JSW-133):
+Every checkout of this workspace runs its own copy of the app through `./stack`, the stack plugin's contract 4
+(`jira-sdlc-plugin/plugins/stack/skills/_shared/contract.md`; this workspace moved to contract 3 with JSW-133, to 4 with
+JSW-151):
 
 - **`./stack`** (the root) hands every instance verb to `jira-sdlc-web/stack` (the whole app is that member, which has
-  its own `./stack` and `stack.d/`, contract 3 too, for the member cloned alone; it checks the host). The root has the
+  its own `./stack` and `stack.d/`, contract 4 too, for the member cloned alone; it checks the host, and its
+  `stack.d/resources.conf` is the only one: the workspace has no copy, its callers read the member's). The root has the
   main checkout's verbs, over the members: `clone <name>` / `discard <name>` (a playground) and `update`, the stack
   plugin's `stack.d/main.sh` copied unchanged with the root's hooks, and the workspace's own `land`.
   `stack.d/README.md` says what it decided; `stack.d/check-main-verbs.sh` checks clone, discard and update.
-- **`stack.d/STACK.md`** is the survey's document (under `.jst/` until JSW-133): the decisions the stack is built from, and
-  its `Members:` line, the one place `./stack`, the trial and `/stack:build` read the members from.
+- **`stack.d/stack.conf`** holds the values scripts read (stack contract 4, JSW-151): `MEMBERS`, the one place
+  `./stack`, the trial, `/stack:build`, `repos.sh`, statuscheck and the web app read the members from (`.jst/`'s
+  `JST_MEMBERS` is retired), the branches and the release decisions; each member has its own (`MEMBERS=none`, its own
+  branches: `./stack clone` cuts each member's playground branch from it; `.gitmodules` names no branch).
+  **`stack.d/STACK.md`** is the survey's document, for people (under `.jst/` until JSW-133): the decisions the stack is
+  built from, and why. Until the main checkout runs JSW-151's plugin, web app and root `./stack` (`./stack update`
+  after it lands), each `STACK.md` keeps a *Transitional (JSW-151)* section with the old lines those read, and
+  `.jst/jira-sdlc-tools.env` its `JST_MEMBERS`: the follow-up removes them.
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
   lowest free N of `ISSUE_RANGE` (16-31) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
   `./stack status --instance auto` names it; `./stack stop --instance auto` then `./stack teardown --instance auto`
@@ -153,14 +161,14 @@ Every checkout of this workspace runs its own copy of the app through `./stack`,
   JSW-141 lands), then jira-sdlc-web (v0.1.0), then the workspace's cut. Both members are public, so the cut reads their
   tags with no token; a `RELEASE_MEMBERS_TOKEN` secret that can read them is needed only once a member repo is private.
   The back-merge keeps `development`'s pins.
-  The version lives only in tags: no version field or file anywhere. **The branches** live only in the stack documents
-  (JSW-147), one record per repo: each repo's own `stack.d/STACK.md` has its `Branches: .` line (the plugin's is the
-  stack plugin's short document), and the workspace's names no member's. `release.sh` reads them (`branches <member>`
-  in a checkout's member folder; Release all at the commit the workspace pins, refusing a member that records none),
-  and the copies name no branch. jira-sdlc reads the same lines (JSW-148: its skills, `repos.sh`, `pr_base`,
-  statuscheck's `base_branch`/`production_branch` rows and the web app; a member's base is its own document's, not
-  `.gitmodules`'): it reads no branch from `.jst/`, and a project with no record FAILs statuscheck, naming
-  `/stack:survey` (each managed project is surveyed once: the app's Stack tab, or `jst-install`).
+  The version lives only in tags: no version field or file anywhere. **The branches** live only in each repo's
+  `stack.d/stack.conf` (JSW-147, JSW-151), one record per repo: `BASE_BRANCH` and `PRODUCTION_BRANCH`, and the
+  workspace's names no member's. `release.sh` reads them (`branches <member>` in a checkout's member folder; Release
+  all at the commit the workspace pins, refusing a member that records none), and the copies name no branch. jira-sdlc
+  reads the same file (JSW-148: its skills, `repos.sh`, `pr_base`, statuscheck's `base_branch`/`production_branch` rows
+  and the web app; a member's base is its own file's, not `.gitmodules`'): it reads no branch from `.jst/`, and a
+  project with no record FAILs statuscheck, naming `/stack:survey` (each managed project is surveyed once: the app's
+  Stack tab, or `jst-install`).
 - **Push members before the workspace** (`push.recurseSubmodules=check` refuses otherwise):
   a workspace commit must never name a member commit its remote doesn't have. `land` pins only
   commits already on a member's origin.
