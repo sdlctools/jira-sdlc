@@ -170,6 +170,12 @@ update_install() {
         if (cd "$WEB/frontend" && PATH="$NODE_BIN:$PATH" yarn install --frozen-lockfile --silent) >&2
         then log "  $r: $(ok "yarn install")"; else log "  $r: $(bad "yarn install failed")"; rc=1; fi
       fi
+      if grep -qE '^backend/xstate/(package\.json|yarn\.lock)$' <<<"$files"; then
+        # By its own stack (sourced: only its functions), whose stamp its starts read.
+        # shellcheck disable=SC1090
+        if ( . "$MEMBER_STACK" && use_main && install_xstate ) >&2
+        then log "  $r: $(ok "XState installed")"; else log "  $r: $(bad "XState's install failed")"; rc=1; fi
+      fi
       grep -qE '^(stack|stack\.d/.*|ops/.*)$' <<<"$files" \
         && log "  $r: $(warn "its stack or compose file changed"): running services keep their settings; ./stack stop --infra && ./stack start applies a compose change"
       ;;

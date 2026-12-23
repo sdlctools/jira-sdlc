@@ -43,6 +43,7 @@ case $v in
 esac
 # What the root's update reads of it, sourced: Dagster's work.
 use_main() { :; }; load_env() { :; }
+install_xstate() { echo xstate >> "$HOME/xstate"; [ -z "${FAKE_NOXSTATE:-}" ]; }
 dagster_busy() { [ -z "${FAKE_BUSY:-}" ] || { echo "busy: $FAKE_BUSY"; return 3; }; echo idle; }
 EOF
 chmod +x "$L/websrc/stack"; mkdir -p "$L/websrc/frontend/node_modules"; touch "$L/websrc/frontend/node_modules/.keep"
@@ -196,6 +197,14 @@ is "  …its install hook ran (yarn, the frontend's package.json)" "$(grep -c 'j
 is "  …nothing restarted (no service runs)" "$(last "$out" | jq -c .updated.restarted)" '[]'
 REC="$M/jira-sdlc-web/logs/stack/last-update"
 is "  …how it ended kept: ok" "$(sed -n 's/^ok=//p;s/^by=//p' "$REC" | paste -sd' ')" "1 hand"
+# XState (backend/xstate), installed by the member's own stack, and only when its lockfile changed.
+is "XState: untouched by an update that doesn't change it" "$([ -e "$HOME/xstate" ] && echo installed)" ""
+xlock() { mkdir -p "$L/websrc/backend/xstate"; echo "$1" > "$L/websrc/backend/xstate/yarn.lock"; git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm "xstate $1"; git -C "$L/websrc" push -q origin development 2>/dev/null; }
+xlock one; out=$(ws update); rc=$?
+is "  …a new lockfile: installed by the member's stack" "$rc:$(grep -c xstate "$HOME/xstate"):$(sed -n 's/^ok=//p' "$REC")" 0:1:1
+xlock two; out=$(FAKE_NOXSTATE=1 ws update); rc=$?
+is "  …its install failed: exit 1, and the record says so" "$rc:$(sed -n 's/^ok=//p;s/^reason=//p' "$REC" | paste -sd' ')" \
+  "1:0 Install jira-sdlc-web failed: jira-sdlc-web: XState's install failed"
 echo dirty >> "$M/jira-sdlc-web/stack"; out=$(ws update); rc=$?
 is "update with a local change: the member skipped (exit 0), and the record says it isn't current" \
   "$rc:$(sed -n 's/^ok=//p;s/^reason=//p' "$REC" | paste -sd' ')" "0:0 not updated: jira-sdlc-web: uncommitted changes"
