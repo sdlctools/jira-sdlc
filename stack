@@ -9,7 +9,8 @@
 #   (--instance auto: the N this checkout holds; in one that holds none, start and bootstrap take the lowest free N of
 #   --kind's range and record it, the member's stack does: stack contract 4, ./stack's own numbers. bootstrap and
 #   start begin with the member's "Check the host". The main checkout runs no instance: the member's stack refuses
-#   --instance there, except stop and teardown of an orphan's N)
+#   --instance there, except stop and teardown of an orphan's N; a verb without --instance is the main checkout's, and
+#   refused in a worktree, exit 2)
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
 #
@@ -69,7 +70,7 @@ NODE_BIN="${JSW_NODE_BIN:-$HOME/.local/share/fnm/aliases/default/bin}"
 UV="${JSW_UV:-$HOME/.local/bin/uv}"
 # shellcheck source=stack.d/lib.sh
 . "$ROOT/stack.d/lib.sh"
-# The update's record and the PID files' age (recorded_update, from_this_boot): the member's, as its values are.
+# The update's record (recorded_update): the member's, as its values are.
 # shellcheck source=jira-sdlc-web/stack.d/station.sh
 [ ! -f "$WEB/stack.d/station.sh" ] || . "$WEB/stack.d/station.sh"
 read_conf "$WEB/stack.d/resources.conf"
@@ -127,9 +128,8 @@ member_branch() { stackconf_read "$ROOT/$1/stack.d/stack.conf" "$1/stack.d/stack
 
 web_compose() { env -u POSTGRES_PASSWORD docker compose -f "$WEB/ops/docker-compose.yml" "$@"; }
 postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)" ]; }
-# A member with no stack.d/station.sh can't say how old a PID file is: its process running is enough, as before.
-declare -F from_this_boot >/dev/null || from_this_boot() { :; }
-svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && from_this_boot "$WEB/logs/stack/$1.pid" && kill -0 "$p" 2>/dev/null; }
+# The member's service runs: its PID files, read by the block both stack.d/lib.sh have (check-main-verbs.sh compares them).
+svc_alive() ( RUN="$WEB/logs/stack"; alive "$1" )
 
 # --- update's hooks (stack.d/main.sh asks them, in the main checkout): the member's services -------------------------
 
