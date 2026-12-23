@@ -37,11 +37,13 @@ case $v in
     fi
     echo "refused: instance $n is held by $(cat "$h/owner")" >&2; exit 3 ;;
   stop) exit 0 ;;
+  autostart) echo "autostart: ${2:-status} for ${STACK_MAIN_CHECKOUT:-}"; exit 1 ;;
   teardown) echo "teardown $n from $me" >&2; rm -f "$h/owner"; exit 0 ;;
 esac
 EOF
 chmod +x "$L/websrc/stack"; mkdir -p "$L/websrc/frontend/node_modules"; touch "$L/websrc/frontend/node_modules/.keep"
-mkdir -p "$L/websrc/stack.d"; cp "$WS/jira-sdlc-web/stack.d/resources.conf" "$L/websrc/stack.d/"
+mkdir -p "$L/websrc/stack.d"; cp "$WS/jira-sdlc-web/stack.d/"{resources.conf,station.sh} "$L/websrc/stack.d/"
+echo logs/ > "$L/websrc/.gitignore"
 printf 'MEMBERS=none\nBASE_BRANCH=development\nPRODUCTION_BRANCH=main\nRELEASE_BUMP=minor\nRELEASE_MEMBERS=none\n' > "$L/websrc/stack.d/stack.conf"
 git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm web; git -C "$L/websrc" remote add origin "$L/web.git"
 git -C "$L/websrc" push -q origin development 2>/dev/null
@@ -188,6 +190,14 @@ out=$(ws update); rc=$?
 is "update: the member's new commit pulled, exit 0" "$rc:$(last "$out" | jq -r '.updated.repos | keys | join(",")')" 0:jira-sdlc-web
 is "  …its install hook ran (yarn, the frontend's package.json)" "$(grep -c 'jira-sdlc-web: .*yarn install' "$L/err")" 1
 is "  …nothing restarted (no service runs)" "$(last "$out" | jq -c .updated.restarted)" '[]'
+REC="$M/jira-sdlc-web/logs/stack/last-update"
+is "  …how it ended kept: ok" "$(sed -n 's/^ok=//p;s/^by=//p' "$REC" | paste -sd' ')" "1 hand"
+echo dirty >> "$M/jira-sdlc-web/stack"; out=$(ws update); rc=$?
+is "update with a local change: the member skipped (exit 0), and the record says it isn't current" \
+  "$rc:$(sed -n 's/^ok=//p;s/^reason=//p' "$REC" | paste -sd' ')" "0:0 not updated: jira-sdlc-web: uncommitted changes"
+git -C "$M/jira-sdlc-web" checkout -q stack
+out=$(ws autostart status); rc=$?
+is "autostart: the member's, told the workspace's main checkout" "$rc:$out" "1:autostart: status for $M/jira-sdlc-web"
 out=$(cd "$(wt nine)" && ./stack update 2>&1); rc=$?
 is "update from a worktree refuses (exit 2): the main checkout is the common dir's parent" \
   "$rc:$(grep -c 'is for the main checkout' <<<"$out")" 2:1
