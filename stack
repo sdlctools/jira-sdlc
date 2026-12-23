@@ -127,6 +127,8 @@ member_branch() { stackconf_read "$ROOT/$1/stack.d/stack.conf" "$1/stack.d/stack
 
 web_compose() { env -u POSTGRES_PASSWORD docker compose -f "$WEB/ops/docker-compose.yml" "$@"; }
 postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)" ]; }
+# A member with no stack.d/station.sh can't say how old a PID file is: its process running is enough, as before.
+declare -F from_this_boot >/dev/null || from_this_boot() { :; }
 svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && from_this_boot "$WEB/logs/stack/$1.pid" && kill -0 "$p" 2>/dev/null; }
 
 # --- update's hooks (stack.d/main.sh asks them, in the main checkout): the member's services -------------------------
@@ -176,12 +178,15 @@ update_install() {
 }
 
 # update_migrate: the member's database, by its own stack (sourced: only its functions), which backs it up before a
-# migrate that will change it; when its venv and Postgres are there; then a reminder of the member pointers
-# the pulls moved past (./stack land records them).
+# migrate that will change it (a member with no stack.d/station.sh: a plain migrate); when its venv and Postgres are
+# there; then a reminder of the member pointers the pulls moved past (./stack land records them).
 update_migrate() {
   local pointers
   if [ ! -x "$WEB/venv/bin/python" ]; then
     log "  $(warn "no venv in $MEMBER"): migrate skipped (see its README)"
+  elif postgres_up && [ ! -f "$WEB/stack.d/station.sh" ]; then
+    (cd "$WEB/backend/server" && DJANGO_SETTINGS_MODULE=server.settings_local "$WEB/venv/bin/python" manage.py migrate --noinput \
+      | grep -E "Apply|No migrations" | sed 's/^ */  /') >&2 || { log "  $(bad "migrate failed"): fix it, then ./stack update or manage.py migrate"; return 1; }
   elif postgres_up; then
     # shellcheck disable=SC1090
     ( . "$MEMBER_STACK" && use_main && migrate_main ) >&2 || return 1

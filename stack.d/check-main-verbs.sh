@@ -39,7 +39,11 @@ case $v in
   stop) exit 0 ;;
   autostart) echo "autostart: ${2:-status} for ${STACK_MAIN_CHECKOUT:-}"; exit 1 ;;
   teardown) echo "teardown $n from $me" >&2; rm -f "$h/owner"; exit 0 ;;
+  restart) echo "$2" >> "$HOME/restarted"; exit 0 ;;
 esac
+# What the root's update reads of it, sourced: Dagster's work.
+use_main() { :; }; load_env() { :; }
+dagster_busy() { [ -z "${FAKE_BUSY:-}" ] || { echo "busy: $FAKE_BUSY"; return 3; }; echo idle; }
 EOF
 chmod +x "$L/websrc/stack"; mkdir -p "$L/websrc/frontend/node_modules"; touch "$L/websrc/frontend/node_modules/.keep"
 mkdir -p "$L/websrc/stack.d"; cp "$WS/jira-sdlc-web/stack.d/"{resources.conf,station.sh} "$L/websrc/stack.d/"
@@ -198,6 +202,28 @@ is "update with a local change: the member skipped (exit 0), and the record says
 git -C "$M/jira-sdlc-web" checkout -q stack
 out=$(ws autostart status); rc=$?
 is "autostart: the member's, told the workspace's main checkout" "$rc:$out" "1:autostart: status for $M/jira-sdlc-web"
+
+# A member from before stack.d/station.sh: its running services are still seen (the busy check, the restarts), its
+# migrate still runs (no backup: that member has none), and no record is left.
+W="$M/jira-sdlc-web"; sleep 300 & SVC=$!
+upstream() { git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm "$1"; git -C "$L/websrc" push -q origin development 2>/dev/null; }
+echo venv/ >> "$L/websrc/.gitignore"; mkdir -p "$L/websrc/backend/server"; touch "$L/websrc/backend/server/manage.py"
+git -C "$L/websrc" rm -q stack.d/station.sh; upstream "no station.sh"; ws update >/dev/null
+rm -f "$REC"; mkdir -p "$W/venv/bin" "$W/logs/stack"
+printf '#!/usr/bin/env bash\necho "$*" >> "$HOME/migrated"; echo "  Applying core.0001_x... OK"\n' > "$W/venv/bin/python"; chmod +x "$W/venv/bin/python"
+printf '#!/usr/bin/env bash\necho postgres-id\n' > "$L/bin/docker"; chmod +x "$L/bin/docker"
+for s in api dagster frontend; do echo $SVC > "$W/logs/stack/$s.pid"; done
+echo x > "$L/websrc/backend/requirements.txt"; upstream "new packages"
+pin=$(git -C "$W" rev-parse HEAD)
+out=$(PATH="$L/bin:$PATH" FAKE_BUSY="run 7" ws update); rc=$?
+is "a member with no station.sh: update refused while its Dagster works (exit 3), nothing pulled" \
+  "$rc:$(last "$out" | grep -c 'run 7'):$(git -C "$W" rev-parse HEAD)" "3:1:$pin"
+out=$(PATH="$L/bin:$PATH" ws update); rc=$?
+is "  …idle: pulled, what it needs restarted" "$rc:$(last "$out" | jq -c .updated.restarted):$(paste -sd' ' "$HOME/restarted" 2>/dev/null)" '0:["api","dagster"]:api dagster'
+is "  …migrated, as before" "$(cat "$HOME/migrated" 2>/dev/null):$(grep -c 'Applying core.0001_x' "$L/err")" "manage.py migrate --noinput:1"
+is "  …no record left" "$([ -e "$REC" ] && echo record)" ""
+kill $SVC; wait $SVC 2>/dev/null
+
 out=$(cd "$(wt nine)" && ./stack update 2>&1); rc=$?
 is "update from a worktree refuses (exit 2): the main checkout is the common dir's parent" \
   "$rc:$(grep -c 'is for the main checkout' <<<"$out")" 2:1
