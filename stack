@@ -36,7 +36,11 @@
 #                           station's pull) it pulls nothing and exits 3 ({"busy": …}), or 4 when that can't be
 #                           read. Otherwise ff-only, install what changed (uv, yarn, npm), migrate, restart only
 #                           what needs it and runs. A member the pull added is checked out on its base (its own
-#                           stack.d/stack.conf's BASE_BRANCH). → {"updated": {repos, skipped, restarted}}
+#                           stack.d/stack.conf's BASE_BRANCH). → {"updated": {repos, skipped, restarted}}. The
+#                           database is backed up before a migrate (jira-sdlc-web/data/backups), and how the update
+#                           ended is kept (jira-sdlc-web/logs/stack/last-update), for ./stack status and the hub
+#   ./stack autostart <on|off|status>   the member's, handed on: the app starts with this PC, with this file's update
+#                           and start (jira-sdlc-web/stack.d/station.sh)
 # and the workspace's own:
 #   ./stack land [--push]   commit the members' new position in the workspace (one `land <members>: …`
 #                           commit, gitlinks only, commits already on origin only), after ./stack
@@ -65,6 +69,9 @@ NODE_BIN="${JSW_NODE_BIN:-$HOME/.local/share/fnm/aliases/default/bin}"
 UV="${JSW_UV:-$HOME/.local/bin/uv}"
 # shellcheck source=stack.d/lib.sh
 . "$ROOT/stack.d/lib.sh"
+# The update's record and the PID files' age (recorded_update, from_this_boot): the member's, as its values are.
+# shellcheck source=jira-sdlc-web/stack.d/station.sh
+[ ! -f "$WEB/stack.d/station.sh" ] || . "$WEB/stack.d/station.sh"
 read_conf "$WEB/stack.d/resources.conf"
 STATE_DIR="$HOME/.local/state/$NAME_PREFIX"
 
@@ -83,11 +90,13 @@ usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dags
                                main checkout: remove a playground; refused (exit 3) while it holds unpushed work, unless --confirm
        ./stack update          main checkout: ff-only pull of the workspace and its members, install, migrate, restart what changed;
                                refused (exit 3; 4 can't tell), nothing pulled, while Dagster runs what a restart would kill
+       ./stack autostart <on|off|status>
+                               main checkout: update and start the app with this PC, nobody logged in (off by default)
        ./stack land [--push]   main checkout: commit the members' new position in the workspace; --push pushes it
 USAGE
 }
 case $VERB in
-  status | start | stop | teardown | bootstrap | restart | logs | update | land | clone | discard) ;;
+  status | start | stop | teardown | bootstrap | restart | logs | autostart | update | land | clone | discard) ;;
   help | -h | --help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -118,7 +127,9 @@ member_branch() { stackconf_read "$ROOT/$1/stack.d/stack.conf" "$1/stack.d/stack
 
 web_compose() { env -u POSTGRES_PASSWORD docker compose -f "$WEB/ops/docker-compose.yml" "$@"; }
 postgres_up() { [ -n "$(web_compose ps --status running -q postgres 2>/dev/null)" ]; }
-svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && kill -0 "$p" 2>/dev/null; }
+# A member with no stack.d/station.sh can't say how old a PID file is: its process running is enough, as before.
+declare -F from_this_boot >/dev/null || from_this_boot() { :; }
+svc_alive() { local p; p=$(cat "$WEB/logs/stack/$1.pid" 2>/dev/null || true); [[ $p =~ ^[0-9]+$ ]] && from_this_boot "$WEB/logs/stack/$1.pid" && kill -0 "$p" 2>/dev/null; }
 
 # --- update's hooks (stack.d/main.sh asks them, in the main checkout): the member's services -------------------------
 
@@ -166,15 +177,19 @@ update_install() {
   return $rc
 }
 
-# update_migrate: the member's database, when its venv and Postgres are there; then a reminder of the member pointers
-# the pulls moved past (./stack land records them).
+# update_migrate: the member's database, by its own stack (sourced: only its functions), which backs it up before a
+# migrate that will change it (a member with no stack.d/station.sh: a plain migrate); when its venv and Postgres are
+# there; then a reminder of the member pointers the pulls moved past (./stack land records them).
 update_migrate() {
   local pointers
   if [ ! -x "$WEB/venv/bin/python" ]; then
     log "  $(warn "no venv in $MEMBER"): migrate skipped (see its README)"
-  elif postgres_up; then
+  elif postgres_up && [ ! -f "$WEB/stack.d/station.sh" ]; then
     (cd "$WEB/backend/server" && DJANGO_SETTINGS_MODULE=server.settings_local "$WEB/venv/bin/python" manage.py migrate --noinput \
       | grep -E "Apply|No migrations" | sed 's/^ */  /') >&2 || { log "  $(bad "migrate failed"): fix it, then ./stack update or manage.py migrate"; return 1; }
+  elif postgres_up; then
+    # shellcheck disable=SC1090
+    ( . "$MEMBER_STACK" && use_main && migrate_main ) >&2 || return 1
   else
     log "  $(warn "Postgres not up"): migrate skipped (./stack start migrates)"
   fi
@@ -315,7 +330,10 @@ case $VERB in
     [ -z "$HAS_INSTANCE" ] || refuse "$VERB is for the main checkout; it takes no --instance"
     # shellcheck source=stack.d/main.sh
     . "$ROOT/stack.d/main.sh"
-    main_verb "$VERB" "${ARGS[@]}"
+    if [ "$VERB" != update ] || ! declare -F recorded_update >/dev/null; then main_verb "$VERB" "${ARGS[@]}"; exit $?; fi
+    main_only update   # refused before anything is recorded
+    set +e
+    recorded_update "$WEB/logs/stack/last-update" main_verb update "${ARGS[@]}"
     exit $? ;;
   land)
     [ -z "$HAS_INSTANCE" ] || refuse "land is for the main checkout; it takes no --instance"

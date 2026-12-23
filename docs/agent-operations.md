@@ -191,6 +191,9 @@ the skill uses these verbs instead of sub-agents.
 | Set or clear a grant | the issue's grants (`grant`) | `user` |  |  |
 | Move an issue to Done | Jira, by the user; an agent with the user's per-issue `done` grant (`GRANTED`), or the lead under away mode's "Done" box: `jira.sh --role R issue transition KEY --to <Done>`, after reading the box in `whoami` (the app has no endpoint for it, so nothing but that read checks it) | `user` |  |  |
 | Update the stations after a landing | `./stack update` in each main checkout (PC2: `ssh pc2 'bash -lc "…"'`), a stack contract verb (item 410): it fetches first and, while a service the new code needs restarted runs work a restart would kill (Dagster: JSW-97, `pipeline/busy.py`: syncs, liveness, statuscheck and stations' pulls don't count; skill runs, instance ops, setup/story actions and landings do, queued too), pulls nothing and exits 3 naming it (`{"busy": …}`; 4 when that can't be read): run it again once that is done. Otherwise it pulls, installs, migrates and restarts what needs it; its last line is `{"updated": …}` | `cmd` |  |  |
+| Start the app with the PC, on current code | `./stack autostart on` / `off` / `status` in the station's main checkout: at the PC's start it runs `./stack update`, then `./stack start`. Off by default; at the user's ask, since `on` needs `sudo loginctl enable-linger <user>` from them once | `cmd` |  |  |
+| Read how a station's last update or start with the PC went | `./stack autostart status` there (the reason, the last database backup), `./stack logs autostart`; from the hub, `GET stations/` (`update`) | `cmd` |  |  |
+| Put a database backup back | by hand, by the user: `jira-sdlc-web/stack.d/README.md`, *Starting with the PC* | `user` |  |  |
 | Make or remove a playground from a terminal | `./stack clone <name>` / `./stack discard <name> [--confirm]` in the main checkout (item 410: no plugin, no app), or `repos.sh playground <name>`, which runs the clone, adds jira-sdlc's part and starts the instance (`./stack start --instance N`, JSW-133); the app's instances sync adopts a terminal's playground (its page, chat, Convert, Discard) and marks one discarded from a terminal gone | `cmd` |  |  |
 
 ## Instances
@@ -244,7 +247,10 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 | -- | -- | -- | -- | -- |
 | Pair or re-pair a station | Settings → Stations, with the station's start code | `user` |  |  |
 | Check a station | `POST stations/<id>/check/` (`sync`) | `API` |  |  |
-| Read the stations, their pulls | `GET stations/` | `API` |  |  |
+| Read the stations, their pulls, whether each is ready | `GET stations/`: `ready` (`{state, detail}`), `repos` (how far each is from the hub's code), `update`, `renew_error` | `API` |  |  |
+| Read this machine as a hub does | `GET station/`: its commits, its Dagster, its last update | `API` |  |  |
+| Renew a pairing | nothing to do: the hub renews it itself at its check (`stations.md`); past its end, re-pair | `API` |  |  |
+| Update a station from the hub | none: `./stack update` on the station (the row above) | `gap` | `ssh` to it |  |
 | The usage window | `jsw runs cost`, `/jst-status` | `jsw` |  |  |
 | QA setting, prices, credential profiles, agent sessions, lead conversations, away mode | Settings (`settings`) | `user` |  |  |
 | The instances' UI-check staff user (QA signs in as it) | none yet: Settings → QA "Create", `manage.py qa_user` | `gap` | at the user's ask: in each station's main checkout, add `JSW_UI_CHECK_USER=ui-check` and `JSW_UI_CHECK_PASSWORD=<generated, e.g. secrets.token_urlsafe(24)>` to `jira-sdlc-web/backend/.env.local` with a script that checks the keys are missing, appends them, keeps the file `0600` and never prints the value (never read the file into the chat); then `./stack start --instance N` in the worktree, which creates the user (its step "Create the UI-check staff user"; a later start keeps the instance's database). `./stack restart api` doesn't. It is `is_staff` (every app write), never superuser (nothing checks it), never `admin` (the copy's admin would get this password). Done on the hub and PC2, 2026-11-29 | 53 |
@@ -317,3 +323,4 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   `--anyway`, beside a linked subagent at work.
 - 2026-12-23: the model of a playground chat's subagents: the rows for sending and reading name `subagents`, by the API until
   `jsw playground` takes it with `profile` (item 945).
+- 2026-12-23: autostart, a station's readiness and its renewing pairing (playground station-ready).
