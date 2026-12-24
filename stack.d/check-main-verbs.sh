@@ -214,7 +214,7 @@ is "autostart: the member's, told the workspace's main checkout" "$rc:$out" "1:a
 
 # A member from before stack.d/station.sh: its running services are still seen (the busy check, the restarts), its
 # migrate still runs (no backup: that member has none), and no record is left.
-W="$M/jira-sdlc-web"; sleep 300 & SVC=$!
+W="$M/jira-sdlc-web"; setsid sleep 300 & SVC=$!   # it leads its group, as every service ./stack starts does
 upstream() { git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm "$1"; git -C "$L/websrc" push -q origin development 2>/dev/null; }
 echo venv/ >> "$L/websrc/.gitignore"; mkdir -p "$L/websrc/backend/server"; touch "$L/websrc/backend/server/manage.py"
 git -C "$L/websrc" rm -q stack.d/station.sh; upstream "no station.sh"; ws update >/dev/null
@@ -248,6 +248,13 @@ for v in "clone bad" "discard nine" "update" "land"; do
 done
 is "  …nothing made or removed" "$(git -C "$M" worktree list | wc -l):$(git -C "$M" branch --list playground/bad)" "$before:"
 cp "$L/conf.good" "$M/jira-sdlc-web/stack.d/resources.conf"
+
+echo "== the PID files (item 978): the root reads the member's, by the same code"
+EX="$WS/jira-sdlc-plugin/plugins/stack/skills/_shared/examples/vite-spa/stack.d"
+block() { sed -n "/^# --- which processes are a service's/,/^# --- end of the block/p" "$1"; }
+is "the block isn't empty, and is the member's own" "$([ -n "$(block "$WS/stack.d/lib.sh")" ] && [ "$(block "$WS/stack.d/lib.sh")" = "$(block "$WS/jira-sdlc-web/stack.d/lib.sh")" ] && echo same)" same
+for f in lib.sh main.sh; do is "stack.d/$f is the stack plugin's, unchanged" "$(cmp -s "$WS/stack.d/$f" "$EX/$f" && echo same)" same; done
+is "the member's main.sh too" "$(cmp -s "$WS/jira-sdlc-web/stack.d/main.sh" "$EX/main.sh" && echo same)" same
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -76,7 +76,8 @@ JSW-151):
 - **Instance numbers are `./stack`'s own.** In an issue worktree, `./stack start --instance auto --kind issue` takes the
   lowest free N of `ISSUE_RANGE` (16-31) and records it (N's home's `owner` file, `~/.local/state/jsw/i<N>`);
   `./stack status --instance auto` names it; `./stack stop --instance auto` then `./stack teardown --instance auto`
-  frees it. A job takes `--kind job` (4-7), a playground its N from `clone` (8-15). There are no hooks: the
+  frees it. Without `--instance` a verb is the main checkout's, and refused in a worktree; an N another existing checkout
+  holds is stopped only from there. A job takes `--kind job` (4-7), a playground its N from `clone` (8-15). There are no hooks: the
   executor's step 1a, the reviewer's cleanup, the QA skill and the web app run these verbs themselves
   (`.jst/bootstrap.sh` and `.jst/teardown.sh` are gone).
 - **`/stack:survey` and `/stack:build`** regenerate it (and **`/stack:release`** the release workflows, JSW-143): run them from this checkout's plugin
