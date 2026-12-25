@@ -91,7 +91,7 @@ JSW-151):
 
 - **Drive the app through `jsw`, never around it.** `jsw.sh --help`
   (`jira-sdlc-plugin/plugins/jira-sdlc/skills/_shared/scripts/posix/`) is the list of what a session can do:
-  `status`, `issue`, `run`, `run show`, `run relink` (a finished run's record read from the world again, JSW-128), `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief`, `playground list|chat|say` (a playground's live session, JSW-124).
+  `status`, `issue`, `run`, `run show`, `run relink` (a finished run's record read from the world again, JSW-128), `wait RUN --until ask|end`, `ask answer`, `approve`, `backlog`, `epic`, `events`, `merge`, `recap`, `lead instructions|handover|brief|thread` (`thread`: the open threads the app keeps for the lead, backlog 992), `playground list|chat|say` (a playground's live session, JSW-124).
   Start a session that will act on the app with `jsw.sh whoami`; if it answers nobody or a 401 (a manager's token
   expired: 12 h unless it was made for more; a conversation that isn't the bound one; a lead handed over),
   sign in before anything else, never fall back silently: `jsw.sh login --request [--scopes read,run,…]` prints a link
