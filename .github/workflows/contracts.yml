@@ -12,7 +12,8 @@
 # only (never of a member: the plugin is public and stays without secrets). A fine-grained PAT with Contents: read
 # on sdlctools/jira-sdlc-web and nothing else. Without it the job fails, saying so: never a silent skip.
 #
-# Versions and action pins are jira-sdlc-web's CI's (.github/workflows/ci.yml there): bump them together.
+# Versions and action pins are jira-sdlc-web's CI's (.github/workflows/ci.yml there): bump them together. Node's and
+# Yarn's aren't written here: they are read from that file at the recorded commit.
 name: Contracts
 
 on:
@@ -82,6 +83,24 @@ jobs:
         run: |
           uv venv --python "$PYTHON_VERSION" venv
           uv pip install --python venv/bin/python -r backend/requirements.txt -r pipeline/requirements.txt
+      # A job's step is XState's, in a Node process (jira-sdlc-web backend/xstate, core/xstate_script.py), and the jsw-api
+      # contract's machine case runs one for real (JSW-162): without this, ERR_MODULE_NOT_FOUND. The same steps as the web's
+      # ci.yml, with its versions at the recorded commit, so they can't drift; only the action's pin is bumped by hand.
+      - name: The Node and Yarn versions of the web's ci.yml
+        run: |
+          set -euo pipefail
+          ci=jira-sdlc-web/.github/workflows/ci.yml
+          for name in NODE_VERSION YARN_VERSION; do
+            version=$(sed -nE "s/^  $name: \"([0-9.]+)\".*/\1/p" "$ci")
+            [[ "$version" =~ ^[0-9.]+$ ]] || { echo "::error::$ci names no one $name in its env"; exit 1; }
+            echo "$name=$version" | tee -a "$GITHUB_ENV"
+          done
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install XState
+        working-directory: jira-sdlc-web/backend/xstate
+        run: npm install --global "yarn@$YARN_VERSION" && yarn install --frozen-lockfile --non-interactive
       - name: The web app's side (core/tests/test_contracts.py, at the recorded plugin)
         working-directory: jira-sdlc-web/backend/server
         env:
