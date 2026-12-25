@@ -214,6 +214,7 @@ the skill uses these verbs instead of sub-agents.
 | Give a worktree its instance, or free it, from a terminal | `cmd`: `./stack start --instance auto --kind issue` (or `job`) in the worktree takes the lowest free N of the kind's range (the one it holds, on a rerun); `./stack stop --instance auto`, then `./stack teardown --instance auto`, frees it. No claim or release verb, no hook for a stack project: the executor's step 1a and the reviewer's cleanup run these | `cmd` |  |  |
 | Refresh the instances | `POST projects/<p>/instances/` (`sync`) | `API` |  |  |
 | Start, stop, tear down | `POST projects/<p>/instances/<id>/ops/` `{action}` (`command`) | `API` | `instance_ops.queue_op(row, "stop", by=…)` | 40 |
+| Stop a landed issue's instance | none needed: the app does it, once per landing, as the landing's last step, or at the next read of the instances for a merge made another way or a worktree that was busy. Started again on purpose, it is kept. To free a landed instance now, stop it (the row above) | `API` |  | 181 |
 | Wipe a landed issue's instance | the same, `{action: "wipe"}`: `command`, and a per-issue `wipe` grant or, for the lead, away mode's "Wipe" box | `gap` | stop first, then `instance_ops.queue_op(row, "wipe", by=…)`, at the user's ask | 40 |
 | Make a playground (a worktree with no issue, its instance started) | `POST projects/<p>/playgrounds/` `{name}` (`command`); the Instances tab's or `/active`'s New playground (JSW-122) | `API` |  |  |
 | Convert a playground to an issue (one Jira issue, its branches renamed and pushed, its PRs, the row the issue's) | `POST projects/<p>/instances/<id>/convert/` `{note?}` (`plan`; the playground's page's Convert to issue, JSW-123): a `convert` run, the assigner's playground mode in its worktree; follow it as any run (`jsw run show`, `jsw wait`), its cards answered as any run's. `GET` the same path reads its convert runs. Refused on an instance | `API` |  |  |
@@ -334,5 +335,6 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
 - 2026-12-23: the model of a playground chat's subagents: the rows for sending and reading name `subagents`, by the API until
   `jsw playground` takes it with `profile` (item 945).
 - 2026-12-23: autostart, a station's readiness and its renewing pairing (playground station-ready).
+- 2026-12-25: a landed issue's instance stops by itself (item 181): a new row under Instances.
 - 2026-12-25: subagents the usage limit stopped (item 1024): `unfinished_subagents` in the rows for a run and a playground's
   chat, and a new row, asking a session to resume them, by the API.
