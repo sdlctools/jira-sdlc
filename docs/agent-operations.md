@@ -99,6 +99,9 @@ A playground is a worktree with no issue (`playground/<name>` in every repo), li
 | Operation | Official route | Status | Until then | Item |
 | -- | -- | -- | -- | -- |
 | Add, list, show items | `jsw backlog add\|list\|show …`: adding is the `backlog` scope (JSW-100: the lead's, a manager's whose start code ticked it, a job's manager run's own token; never a station's, nor an executor's or a reviewer's run: what a run found is filed afterwards, by the lead or a job that re-reads it); each item records who added it from the token (`added_by`). `manage.py backlog` also allowed, records a free-text `--by` (`added_by.kind` `command`) | `jsw` |  |  |
+| See the project's tags, tag an item, list by tag | `jsw backlog tags` (each tag, how many open items it has); `jsw backlog add … --tag T…`, `jsw backlog edit ID --tag T… --no-tag T…` (an item in any state), `jsw backlog list --tag T…` (the items with all of them): the `backlog` scope, whoever may add an item (backlog 1020). An unknown tag is refused with the closest one | `jsw` |  |  |
+| Change the list of tags | `jsw backlog tags add NAME… \| rename NAME NEW \| merge NAME --into NAME \| remove NAME` (`plan`: the lead conversation), or the Backlog tab's Tags…; a rename, a merge and a removal change every item that has the tag. A new tag only when none fits | `jsw` |  |  |
+| Tag the items from before the tags | the user's, once per project, in the main checkout (`jira-sdlc-web/backend/server`): `manage.py backlog tags suggest --project P --out F [--words TAG=WORD,WORD]…`, look the file through and change it, `manage.py backlog tags apply --project P --file F --by B`. Nothing is tagged before the user has looked | `user` |  |  |
 | Triage an item | `jsw backlog triage ID` (`plan`: the lead conversation) | `jsw` |  |  |
 | Edit an item (its text, refs, urgency) | `jsw backlog edit ID [--title T] [--what-file F] [--why-file F] [--urgency U] [--impact I] [--ref R]… [--no-refs]` (staff and the lead; JSW-127): `--ref` adds to its refs, `--no-refs` clears them first (`--no-refs --ref X` leaves exactly `X`) | `jsw` |  |  |
 | Merge, reject, reopen an item | `jsw backlog merge ID --into ID`, `jsw backlog reject ID --reason R`, `jsw backlog reopen ID` (`plan`: the lead conversation; JSW-127). A rejected item keeps its text, refs and history; reopen undoes a merge or a reject | `jsw` |  |  |
@@ -346,3 +349,4 @@ Writes here are `settings`, the user's for agents today; `backlog/onboarding-by-
   puts them in the brief. The lead confirms the user's changes by their numbers (`lead thread read N…`, JSW-169).
 - 2026-12-26: a run's limits (item 286): time is one notice, never a stop, and wakes every `jsw wait`; a new row for going on
   from a run that reached its context limit, and one for setting both limits.
+- 2026-12-26: tags on backlog items (item 1020): three new rows under Backlog and planning.
