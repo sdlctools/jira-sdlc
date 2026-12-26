@@ -57,6 +57,9 @@ tab is the onboarding: the project's jira-sdlc settings (`.jst/`), its credentia
 shown), and the healthcheck's rows as a checklist, then its stack, so every issue's worktree gets its own running copy
 of your app. Every service listens on loopback only.
 
+Two of these apps in one browser (this computer's, and another's through an SSH tunnel) keep a sign-in each, also on one
+host at two ports: each installation's cookies have names of their own.
+
 `./stack help` lists every verb. A worktree runs its own instance (`./stack start --instance auto --kind issue`), and
 [AGENTS.md](AGENTS.md) has the rest: how the members fit together and the rules for working across them.
 
