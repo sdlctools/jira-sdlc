@@ -27,7 +27,7 @@ is() { if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; 
 git init -q --bare -b development "$L/web.git"; git init -q -b development "$L/websrc"
 cat > "$L/websrc/stack" <<'EOF'
 #!/usr/bin/env bash
-v=$1; n=${3:-}; h="$HOME/.local/state/jsw/i$n"
+v=${1:-}; n=${3:-}; h="$HOME/.local/state/jsw/i$n"
 me=$(readlink -f "$(git -C "$(dirname "$0")" rev-parse --show-superproject-working-tree)")
 case $v in
   bootstrap) mkdir -p "$h"
@@ -39,10 +39,11 @@ case $v in
   stop) exit 0 ;;
   autostart) echo "autostart: ${2:-status} for ${STACK_MAIN_CHECKOUT:-}"; exit 1 ;;
   teardown) echo "teardown $n from $me" >&2; rm -f "$h/owner"; exit 0 ;;
-  restart) echo "$2" >> "$HOME/restarted"; exit 0 ;;
+  restart) echo "$2" >> "$HOME/restarted"; echo "said ${JSW_KEY_SAID:-0}" >> "$HOME/key-said"; exit 0 ;;
 esac
-# What the root's update reads of it, sourced: Dagster's work.
+# What the root's update reads of it, sourced: Dagster's work, and the line about a public secret key.
 use_main() { :; }; load_env() { :; }
+[ -n "${FAKE_OLDER:-}" ] || key_line() { [ -z "${FAKE_KEY:-}" ] || echo "  secret key: this app's is public"; }
 install_xstate() { echo xstate >> "$HOME/xstate"; [ -z "${FAKE_NOXSTATE:-}" ]; }
 dagster_busy() { [ -z "${FAKE_BUSY:-}" ] || { echo "busy: $FAKE_BUSY"; return 3; }; echo idle; }
 EOF
@@ -197,6 +198,14 @@ is "  …its install hook ran (yarn, the frontend's package.json)" "$(grep -c 'j
 is "  …nothing restarted (no service runs)" "$(last "$out" | jq -c .updated.restarted)" '[]'
 REC="$M/jira-sdlc-web/logs/stack/last-update"
 is "  …how it ended kept: ok" "$(sed -n 's/^ok=//p;s/^by=//p' "$REC" | paste -sd' ')" "1 hand"
+# The app's secret key, while it is public (backlog 1105): the member's own line, after the update, on stderr.
+is "  …a secret key of its own: nothing said of it" "$(grep -c 'secret key' "$L/err")" 0
+out=$(FAKE_KEY=1 ws update); rc=$?
+is "  …a public one: said once, exit 0, the JSON line still the last of stdout" \
+  "$rc:$(grep -c "secret key: this app's is public" "$L/err"):$(last "$out" | jq -c .updated.restarted):$(grep -c 'secret key' <<<"$out")" "0:1:[]:0"
+is "  …the last thing said" "$(tail -1 "$L/err")" "  secret key: this app's is public"
+out=$(FAKE_KEY=1 FAKE_OLDER=1 ws update); rc=$?
+is "  …a member whose stack doesn't know that line: nothing said, exit 0" "$rc:$(grep -ciE 'secret key|key_line' "$L/err")" 0:0
 # XState (backend/xstate), installed by the member's own stack, and only when its lockfile changed.
 is "XState: untouched by an update that doesn't change it" "$([ -e "$HOME/xstate" ] && echo installed)" ""
 xlock() { mkdir -p "$L/websrc/backend/xstate"; echo "$1" > "$L/websrc/backend/xstate/yarn.lock"; git -C "$L/websrc" add -A; git -C "$L/websrc" commit -qm "xstate $1"; git -C "$L/websrc" push -q origin development 2>/dev/null; }
@@ -229,6 +238,7 @@ is "a member with no station.sh: update refused while its Dagster works (exit 3)
   "$rc:$(last "$out" | grep -c 'run 7'):$(git -C "$W" rev-parse HEAD)" "3:1:$pin"
 out=$(PATH="$L/bin:$PATH" ws update); rc=$?
 is "  …idle: pulled, what it needs restarted" "$rc:$(last "$out" | jq -c .updated.restarted):$(paste -sd' ' "$HOME/restarted" 2>/dev/null)" '0:["api","dagster"]:api dagster'
+is "  …told that the update says a public key itself" "$(sort -u "$HOME/key-said" 2>/dev/null)" "said 1"
 is "  …migrated, as before" "$(cat "$HOME/migrated" 2>/dev/null):$(grep -c 'Applying core.0001_x' "$L/err")" "manage.py migrate --noinput:1"
 is "  …no record left" "$([ -e "$REC" ] && echo record)" ""
 kill $SVC; wait $SVC 2>/dev/null
