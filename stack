@@ -5,7 +5,7 @@
 # document, stack.d/STACK.md, and its values, stack.d/stack.conf (MEMBERS names the members); moved to contract 3 by
 # JSW-133, to contract 4 by JSW-151; the decisions are in stack.d/README.md.
 #
-#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N|auto [--kind issue|job]]
+#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>|new-secret-key> [--instance N|auto [--kind issue|job]]
 #   (--instance auto: the N this checkout holds; in one that holds none, start and bootstrap take the lowest free N of
 #   --kind's range and record it, the member's stack does: stack contract 4, ./stack's own numbers. bootstrap and
 #   start begin with the member's "Check the host". The main checkout runs no instance: the member's stack refuses
@@ -13,6 +13,7 @@
 #   refused in a worktree, exit 2)
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
+#   (new-secret-key: a random secret key for the app, the api restarted: everybody signs in once more)
 #
 # The main checkout's verbs (stack contract 4: clone, discard and update, stack.d/main.sh, the stack plugin's example's,
 # copied unchanged; this file supplies update's hooks, below). Their progress goes to stderr, their JSON line last on
@@ -83,8 +84,9 @@ VERB=${1:-}
 # The usage names this wrapper's own verbs too: the member's stack can't know them.
 usage() {
   cat <<'USAGE'
-usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N|auto [--kind issue|job]]
+usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>|new-secret-key> [--instance N|auto [--kind issue|job]]
        restart dagster|all     refused while that runs (exit 3) or can't be read (exit 4), naming it; --force restarts anyway
+       new-secret-key          a random secret key for the app, never shown, and the api restarted: everybody signs in once more
        ./stack clone <name> [--base <b>]
                                main checkout: a playground (playground/<name> everywhere, its worktree, its instance bootstrapped)
        ./stack discard <name> [--confirm]
@@ -97,7 +99,7 @@ usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dags
 USAGE
 }
 case $VERB in
-  status | start | stop | teardown | bootstrap | restart | logs | autostart | update | land | clone | discard) ;;
+  status | start | stop | teardown | bootstrap | restart | logs | new-secret-key | autostart | update | land | clone | discard) ;;
   help | -h | --help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
