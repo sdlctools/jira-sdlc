@@ -19,7 +19,7 @@ from its own `stack.conf` (`.gitmodules` names no branch), no `resources.conf` o
 | `main.sh` | the main checkout's `clone`, `discard` and `update`, and the members (`members`, the stack plugin's `stackconf_read`): the stack plugin's, copied unchanged (the plugin's fixes reach the workspace by copying it again); the wrapper supplies `update`'s hooks |
 | `stack.conf` | the survey's machine-read values (stack contract 4): `MEMBERS`, which every reader takes the members from, this repo's branches, the release's bump and members |
 | `STACK.md` | the survey's document, for people: the decisions this stack is built from, and why |
-| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart [--force]`, `logs`), `--instance auto` (the lowest free N of the kind's range, recorded in its home's `owner` file; `teardown` frees it); `restart dagster` (and `restart all`) is refused (exit 3 busy, 4 unknown) while `pipeline/busy.py` reads work a restart would kill, `--force` restarting anyway |
+| `../jira-sdlc-web/stack` | the verbs, each a list of named steps (`status`, `start`, `stop [--infra]`, `teardown`, `bootstrap`, `restart [--force]`, `logs`, `new-secret-key`), `--instance auto` (the lowest free N of the kind's range, recorded in its home's `owner` file; `teardown` frees it); `restart dagster` (and `restart all`) is refused (exit 3 busy, 4 unknown) while `pipeline/busy.py` reads work a restart would kill, `--force` restarting anyway |
 | `../jira-sdlc-web/stack.d/station.sh` | `./stack autostart` (the app starts with the PC, updated first), the backup before a migrate, the record an update leaves: the root's `update` runs through it, and hands `autostart` to the member. How it works: `jira-sdlc-web/stack.d/README.md`, *Starting with the PC* |
 | `../jira-sdlc-web/stack.d/lib.sh` | the helpers (named steps, `read_conf`, the instance numbers, PID files, waits) |
 | `../jira-sdlc-web/stack.d/resources.conf` | the host resources, the workspace's too (it has no copy of its own: the root `./stack`, the trial and the web app's Resources page read this one) |
@@ -34,7 +34,7 @@ unchanged), not the member's: the member's helpers stay where its stack needs th
 
 | Service | Runs | Main checkout | Instance N | Ready when |
 | -- | -- | -- | -- | -- |
-| postgres | `postgres:17` in Docker | `jsw-postgres`, 127.0.0.1:53190 | `jsw-i<N>-postgres`, 10.231.N.20:5432 on `jsw-net-i<N>`, no host port | compose healthcheck `pg_isready` |
+| postgres | `postgres:17` in Docker | `jsw-postgres`, 127.0.0.1:53190 | `jsw-i<N>-postgres`, 10.231.N.20:5432 on `jsw-net-i<N>`, no host port | compose healthcheck `pg_isready -h 127.0.0.1 -U jsw -d jsw`: over TCP, which the image's temporary server of a new volume doesn't answer |
 | api | `venv/bin/python manage.py runserver 127.0.0.1:<port>` | 127.0.0.1:8590 | `i<N>.localhost:<23000 + 4(N-1)>` | `GET /status/health/` → 200 |
 | dagster | `venv/bin/dagster dev -m pipeline.definitions -h 127.0.0.1 -p <port>` | 127.0.0.1:8690 | `i<N>.localhost:<api + 1>` | `GET /server_info` answers |
 | frontend | `yarn dev` (Vite, `JSW_BIND_HOST`, `JSW_FRONTEND_PORT`, `JSW_API_ORIGIN`) | 127.0.0.1:8790 | `i<N>.localhost:<api + 2>` | `GET /` → 200 |

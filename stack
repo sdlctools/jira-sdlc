@@ -5,7 +5,7 @@
 # document, stack.d/STACK.md, and its values, stack.d/stack.conf (MEMBERS names the members); moved to contract 3 by
 # JSW-133, to contract 4 by JSW-151; the decisions are in stack.d/README.md.
 #
-#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>> [--instance N|auto [--kind issue|job]]
+#   ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <svc> [--force]|logs <svc>|new-secret-key> [--instance N|auto [--kind issue|job]]
 #   (--instance auto: the N this checkout holds; in one that holds none, start and bootstrap take the lowest free N of
 #   --kind's range and record it, the member's stack does: stack contract 4, ./stack's own numbers. bootstrap and
 #   start begin with the member's "Check the host". The main checkout runs no instance: the member's stack refuses
@@ -13,6 +13,7 @@
 #   refused in a worktree, exit 2)
 #   (restart dagster|all refuses while Dagster runs work a restart would kill, exit 3, or can't tell, exit 4;
 #   --force restarts anyway: the member's stack header says what counts)
+#   (new-secret-key: a random secret key for the app, the api restarted: everybody signs in once more)
 #
 # The main checkout's verbs (stack contract 4: clone, discard and update, stack.d/main.sh, the stack plugin's example's,
 # copied unchanged; this file supplies update's hooks, below). Their progress goes to stderr, their JSON line last on
@@ -39,7 +40,8 @@
 #                           what needs it and runs. A member the pull added is checked out on its base (its own
 #                           stack.d/stack.conf's BASE_BRANCH). → {"updated": {repos, skipped, restarted}}. The
 #                           database is backed up before a migrate (jira-sdlc-web/data/backups), and how the update
-#                           ended is kept (jira-sdlc-web/logs/stack/last-update), for ./stack status and the hub
+#                           ended is kept (jira-sdlc-web/logs/stack/last-update), for ./stack status and the hub. Its last
+#                           word is the app's public secret key, while it has one (new-secret-key)
 #   ./stack autostart <on|off|status>   the member's, handed on: the app starts with this PC, with this file's update
 #                           and start (jira-sdlc-web/stack.d/station.sh)
 # and the workspace's own:
@@ -83,8 +85,9 @@ VERB=${1:-}
 # The usage names this wrapper's own verbs too: the member's stack can't know them.
 usage() {
   cat <<'USAGE'
-usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>> [--instance N|auto [--kind issue|job]]
+usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dagster|frontend|all> [--force]|logs <api|dagster|frontend|postgres>|new-secret-key> [--instance N|auto [--kind issue|job]]
        restart dagster|all     refused while that runs (exit 3) or can't be read (exit 4), naming it; --force restarts anyway
+       new-secret-key          a random secret key for the app, never shown, and the api restarted: everybody signs in once more
        ./stack clone <name> [--base <b>]
                                main checkout: a playground (playground/<name> everywhere, its worktree, its instance bootstrapped)
        ./stack discard <name> [--confirm]
@@ -97,7 +100,7 @@ usage: ./stack <status|start|stop [--infra]|teardown|bootstrap|restart <api|dags
 USAGE
 }
 case $VERB in
-  status | start | stop | teardown | bootstrap | restart | logs | autostart | update | land | clone | discard) ;;
+  status | start | stop | teardown | bootstrap | restart | logs | new-secret-key | autostart | update | land | clone | discard) ;;
   help | -h | --help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -220,8 +223,15 @@ update_busy() {
 }
 
 # update_restart <svc>: the member's restart, which checks Dagster's work again (a run started since the decision
-# refuses it, exit 3 or 4: update reports the restart failed).
-update_restart() { "$MEMBER_STACK" restart "$1" >&2; }
+# refuses it, exit 3 or 4: update reports the restart failed). JSW_KEY_SAID: update says a public secret key itself.
+update_restart() { JSW_KEY_SAID=1 "$MEMBER_STACK" restart "$1" >&2; }
+
+# say_key: update's last word while the app's secret key is public (backlog 1105): the member's one line, with the command
+# that changes it, read by its own stack (sourced: only its functions); nothing from one that doesn't know it.
+say_key() {
+  # shellcheck disable=SC1090
+  ( . "$MEMBER_STACK" && use_main && { ! declare -F key_line >/dev/null || key_line; } ) >&2 || true
+}
 
 # --- land (the workspace's own) ----------------------------------------------------------------------------------
 
@@ -340,7 +350,9 @@ case $VERB in
     main_only update   # refused before anything is recorded
     set +e
     recorded_update "$WEB/logs/stack/last-update" main_verb update "${ARGS[@]}"
-    exit $? ;;
+    rc=$?
+    say_key
+    exit "$rc" ;;
   land)
     [ -z "$HAS_INSTANCE" ] || refuse "land is for the main checkout; it takes no --instance"
     # Only in the main checkout (the contract's main_worktree): an issue worktree gets its code from its own branch,
