@@ -36,7 +36,7 @@ pull request goes into it; the merge is a patch release (`release.yml` tags it),
 
 | Component | What it does | Runs as | Listens on (main) | Ready when |
 | -- | -- | -- | -- | -- |
-| postgres | the `jsw` database (read model, events, setup actions) and `jsw_dagster` (Dagster's storage) | Docker, `jira-sdlc-web/ops/docker-compose.yml` (main), `stack.d/compose.instance.yml` (instance), `postgres:17` | 127.0.0.1:53190 | compose healthcheck `pg_isready -U jsw -d jsw` |
+| postgres | the `jsw` database (read model, events, setup actions) and `jsw_dagster` (Dagster's storage) | Docker, `jira-sdlc-web/ops/docker-compose.yml` (main), `stack.d/compose.instance.yml` (instance), `postgres:17` | 127.0.0.1:53190 | compose healthcheck `pg_isready -h 127.0.0.1 -U jsw -d jsw`: over TCP, which the image's temporary server of a new volume doesn't answer |
 | api | Django + DRF, the admin, Swagger | `venv/bin/python manage.py runserver <bind>:8590` in `backend/server`, `DJANGO_SETTINGS_MODULE=server.settings_local` | 127.0.0.1:8590 | `GET /status/health/` → 200 |
 | dagster | 4 schedules (git, Jira, Jira full nightly, conversations), the `setup_queue` sensor | `venv/bin/dagster dev -m pipeline.definitions -h <bind> -p 8690`, `DAGSTER_HOME` with `pipeline/dagster.yaml` copied in on every start | 127.0.0.1:8690 | `GET /server_info` answers (any HTTP code) |
 | frontend | the React UI (Vite dev server) | `yarn dev` in `frontend/`, Node from `JSW_NODE_BIN` (default `~/.local/share/fnm/aliases/default/bin`), reads `JSW_BIND_HOST` and `JSW_API_ORIGIN` | 127.0.0.1:8790 (`strictPort`) | `GET /` → 200 |
